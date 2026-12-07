@@ -1,0 +1,336 @@
+package com.sonaris.kv
+
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.ForwardingSimpleBasePlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.BitmapLoader
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONObject
+
+/** Una canción tal como la describe la página (ver describe() en android.js). */
+data class Track(
+    val seq: Int,
+    val url: String,
+    val offsetMs: Long,
+    val durationMs: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artwork: String,
+) {
+    companion object {
+        fun from(json: JSONObject) = Track(
+            json.getInt("seq"), json.getString("url"), json.optLong("offsetMs"),
+            json.optLong("durationMs"), json.optString("title"), json.optString("artist"),
+            json.optString("album"), json.optString("artwork"),
+        )
+    }
+}
+
+/**
+ * ExoPlayer y la sesión de medios. La cola la decide la página: aquí solo hay la
+ * canción actual y, cerca del final, la siguiente. Todo se usa en el hilo principal.
+ */
+@UnstableApi
+class Playback(private val app: SonarisApp) {
+    private val main = Handler(Looper.getMainLooper())
+    private val tracks = HashMap<Int, Track>()
+    private var seekAck = 0
+    private var service: ListenableFuture<MediaController>? = null
+
+    val player: ExoPlayer = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableAudioFloatOutput(true))
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(
+                    app,
+                    DefaultHttpDataSource.Factory()
+                        .setAllowCrossProtocolRedirects(true)
+                        .setUserAgent("SonarisKV-Android"),
+                ),
+                DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+            )
+        )
+        // Cede el audio en llamadas y avisos, y pausa al quitar los auriculares.
+        .setAudioAttributes(
+            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .build()
+
+    private val sessionPlayer = SessionPlayer()
+
+    val session: MediaSession = MediaSession.Builder(app, sessionPlayer)
+        .setSessionActivity(
+            PendingIntent.getActivity(
+                app, 0, Intent(app, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        )
+        .setBitmapLoader(CacheBitmapLoader(CoverLoader()))
+        .build()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            sendState()
+            if (player.isPlaying) main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = sendState()
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                main.removeCallbacks(ticker)
+                if (isPlaying) main.postDelayed(ticker, TICK_MS)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    send("ended") { put("position", player.currentPosition) }
+                    // Terminado es pausado: así «reproducir» de la notificación o de los
+                    // auriculares vuelve a pedirlo a la página.
+                    player.pause()
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
+                val from = oldPosition.mediaItem?.mediaId?.toIntOrNull() ?: return
+                send("transition") {
+                    put("from", from)
+                    put("position", oldPosition.positionMs)
+                }
+                main.post { if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex) }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                val bySystem = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG
+                if (!playWhenReady && bySystem) send("interrupted")
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                send("error") { put("code", mediaErrorCode(error)) }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                // Sin decodificador ExoPlayer «reproduce» en silencio: se avisa para probar otro formato.
+                if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
+                    send("error") { put("code", 3) }
+                    player.stop()
+                }
+            }
+        })
+    }
+
+    fun load(track: Track, startMs: Long, autoplay: Boolean) {
+        tracks.clear()
+        tracks[track.seq] = track
+        player.setMediaItem(mediaItem(track), startMs)
+        player.playWhenReady = autoplay
+        player.prepare()
+        if (autoplay) startService()
+    }
+
+    fun setNext(track: Track?) {
+        if (player.mediaItemCount == 0) return
+        val after = player.currentMediaItemIndex + 1
+        if (player.mediaItemCount > after) player.removeMediaItems(after, player.mediaItemCount)
+        if (track != null) {
+            tracks[track.seq] = track
+            player.addMediaItem(mediaItem(track))
+        }
+    }
+
+    fun play() {
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+        startService()
+    }
+
+    fun pause() = player.pause()
+
+    fun seek(positionMs: Long, ack: Int) {
+        seekAck = ack
+        player.seekTo(positionMs)
+        sendState()
+    }
+
+    fun unload() {
+        player.stop()
+        player.clearMediaItems()
+        tracks.clear()
+    }
+
+    private fun current(): Track? = player.currentMediaItem?.mediaId?.toIntOrNull()?.let { tracks[it] }
+
+    /** Al enlazar el servicio, Media3 muestra la notificación y mantiene vivo el proceso. */
+    private fun startService() {
+        if (service != null) return
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        service = MediaController.Builder(app, token).buildAsync()
+    }
+
+    private fun mediaItem(track: Track): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+        // La dirección real lleva las credenciales de Navidrome: a otras apps solo
+        // se les enseña un alias que resuelve CoverLoader.
+        if (track.artwork.isNotEmpty()) metadata.setArtworkUri(Uri.parse("$COVER_SCHEME://${track.seq}"))
+        return MediaItem.Builder()
+            .setMediaId(track.seq.toString())
+            .setUri(track.url)
+            .setMediaMetadata(metadata.build())
+            .build()
+    }
+
+    private inline fun send(type: String, extra: JSONObject.() -> Unit = {}) {
+        val seq = player.currentMediaItem?.mediaId?.toIntOrNull() ?: return
+        app.web.emit(JSONObject().put("type", type).put("seq", seq).apply(extra))
+    }
+
+    private fun sendState() {
+        val state = player.playbackState
+        if (state != Player.STATE_READY && state != Player.STATE_BUFFERING) return
+        send("state") {
+            put("position", player.currentPosition)
+            put("duration", player.duration.takeIf { it != C.TIME_UNSET } ?: 0L)
+            put("ready", state == Player.STATE_READY)
+            put("buffering", state == Player.STATE_BUFFERING)
+            put("playing", player.isPlaying)
+            put("playWhenReady", player.playWhenReady)
+            put("seekable", player.isCurrentMediaItemSeekable)
+            put("seekAck", seekAck)
+        }
+    }
+
+    private fun command(name: String, value: Double? = null) {
+        app.web.emit(JSONObject().put("type", "command").put("name", name).apply { value?.let { put("value", it) } })
+    }
+
+    /** MediaError de HTML: 2 red, 3 decodificación, 4 formato o respuesta no válidos. */
+    private fun mediaErrorCode(error: PlaybackException): Int = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_TIMEOUT -> 2
+        in 4000..5999 -> 3
+        else -> 4
+    }
+
+    /**
+     * Lo que ven la notificación, la pantalla de bloqueo, los auriculares o el coche.
+     * Sus botones van a la página, que es quien conoce la cola.
+     */
+    private inner class SessionPlayer : ForwardingSimpleBasePlayer(player) {
+        override fun getState(): State {
+            val state = super.getState()
+            // Otras apps pueden controlar la reproducción, pero no cargar contenido.
+            val commands = state.availableCommands.buildUpon()
+                .removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
+            if (player.mediaItemCount > 0) {
+                commands.addAll(
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                )
+            }
+            val builder = state.buildUpon().setAvailableCommands(commands.build())
+            // En una transcodificación ExoPlayer no puede navegar y, pedida desde un punto
+            // (timeOffset), tampoco sabe dónde empieza: valen los datos de Navidrome.
+            val track = current()
+            if (track != null && track.durationMs > 0 &&
+                (track.offsetMs > 0 || player.duration == C.TIME_UNSET || player.isCurrentMediaItemLive ||
+                    !player.isCurrentMediaItemSeekable)
+            ) {
+                val index = state.currentMediaItemIndex.coerceAtLeast(0)
+                val playlist = state.playlist.mapIndexed { position, item ->
+                    if (position != index) item
+                    // Sin esto Android trata el flujo como un directo y oculta la barra.
+                    else item.buildUpon().setDurationUs(track.durationMs * 1000).setIsSeekable(true)
+                        .setIsDynamic(false).setLiveConfiguration(null).build()
+                }
+                builder.setPlaylist(playlist)
+                builder.setContentPositionMs { track.offsetMs + player.currentPosition }
+            }
+            return builder.build()
+        }
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            command(if (playWhenReady) "play" else "pause")
+            return Futures.immediateVoidFuture()
+        }
+
+        // «Detener» (asistente, coche) es una pausa: la página debe enterarse.
+        override fun handleStop(): ListenableFuture<*> {
+            command("pause")
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+            when (seekCommand) {
+                // Media3 «vuelve al principio» antes de reproducir algo ya terminado.
+                Player.COMMAND_SEEK_TO_DEFAULT_POSITION -> Unit
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> command("next")
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> command("previous")
+                else -> if (positionMs != C.TIME_UNSET) command("seek", positionMs / 1000.0)
+            }
+            return Futures.immediateVoidFuture()
+        }
+    }
+
+    private inner class CoverLoader : BitmapLoader {
+        private val loader = DataSourceBitmapLoader.Builder(app).build()
+
+        override fun supportsMimeType(mimeType: String) = loader.supportsMimeType(mimeType)
+
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = loader.decodeBitmap(data)
+
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+            // Solo los alias propios: nunca se descarga una dirección que traiga otra app.
+            val track = uri.takeIf { it.scheme == COVER_SCHEME }?.host?.toIntOrNull()?.let { tracks[it] }
+                ?: return Futures.immediateFailedFuture(IllegalArgumentException("Carátula desconocida"))
+            return loader.loadBitmap(Uri.parse(track.artwork))
+        }
+    }
+
+    private companion object {
+        const val TICK_MS = 500L
+        const val COVER_SCHEME = "sonaris-cover"
+    }
+}

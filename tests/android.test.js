@@ -1,0 +1,198 @@
+// El puente de audio y el reproductor juntos, con una parte nativa simulada.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const SCRIPTS = ['android', 'quality', 'sleep-timer', 'media-session', 'player'];
+
+function setup() {
+  const calls = [];
+  const record = (name) => (...args) => {
+    calls.push([name, ...args.map((value) => {
+      try { return typeof value === 'string' && value ? JSON.parse(value) : value; } catch { return value; }
+    })]);
+  };
+  const bridge = {
+    load: record('load'), setNext: record('setNext'), play: record('play'), pause: record('pause'),
+    seek: record('seek'), unload: record('unload'), copy: record('copy'),
+    insets: () => '{"top":40,"bottom":24,"left":0,"right":0}',
+    network: () => 'unmetered', version: () => '1.0.0'
+  };
+  const elements = {};
+  const element = () => ({
+    addEventListener() {}, setAttribute() {}, getAttribute() {}, removeAttribute() {}, appendChild() {},
+    classList: { add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, textContent: '', value: '0'
+  });
+  const style = {};
+  const context = {
+    SonarisBridge: bridge,
+    navigator: {},
+    document: {
+      documentElement: { style: { setProperty: (name, value) => { style[name] = value; } } },
+      getElementById: (id) => elements[id] || (elements[id] = element()),
+      createElement: element,
+      addEventListener() {}
+    },
+    crypto: { getRandomValues: (bytes) => bytes },
+    setTimeout: () => 0,
+    clearTimeout() {}
+  };
+  vm.createContext(context);
+  SCRIPTS.forEach((name) => {
+    vm.runInContext(fs.readFileSync(require.resolve('../web/js/' + name + '.js'), 'utf8'), context);
+  });
+  const api = {
+    streamUrl: (id, options) => 'https://music.example.test/stream?id=' + id + '&' + options.format,
+    coverUrl: (id, size) => 'https://music.example.test/cover?id=' + id + '&size=' + size,
+    scrobble: () => Promise.resolve()
+  };
+  const player = context.SonarisKVPlayer;
+  const last = (name) => calls.filter((call) => call[0] === name).at(-1);
+  const send = (event) => context.SonarisAndroid.receive(event);
+  const current = () => last('load')[1].seq;
+  const state = (seq, positionSeconds, extra) => send({
+    type: 'state', seq, seekAck: 99, position: positionSeconds * 1000, duration: 200000,
+    ready: true, playing: true, playWhenReady: true, buffering: false, seekable: true, ...extra
+  });
+  const tracks = ['one', 'two', 'three'].map((id) => ({
+    id, title: id.toUpperCase(), artist: 'Grupo', duration: 200, suffix: 'flac', coverArt: 'al-' + id
+  }));
+  return { context, calls, player, api, tracks, last, send, state, current, style,
+    audio: context.SonarisAndroid.audio, playing: () => player.getCurrentTrack().id };
+}
+
+test('the system bars become CSS safe areas', () => {
+  const { style } = setup();
+  assert.deepEqual(style, { '--safe-top': '40px', '--safe-bottom': '24px', '--side': '16px' });
+});
+
+test('playing a song loads it natively with its notification data', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const item = f.last('load')[1];
+  assert.equal(item.url, 'https://music.example.test/stream?id=one&raw');
+  assert.equal(item.autoplay, true);
+  assert.equal(item.title, 'ONE');
+  assert.equal(item.artist, 'Grupo');
+  assert.equal(item.durationMs, 200000);
+  assert.match(item.artwork, /cover\?id=al-one&size=512/);
+});
+
+test('the next song is queued natively near the end and adopted without reloading', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const first = f.current();
+  f.state(first, 100);
+  assert.equal(f.last('setNext'), undefined);
+  f.state(first, 175);
+  const queued = f.last('setNext')[1];
+  assert.equal(queued.url, 'https://music.example.test/stream?id=two&raw');
+  assert.equal(queued.title, 'TWO');
+
+  f.send({ type: 'transition', from: first, seq: queued.seq, position: 200000 });
+  assert.equal(f.playing(), 'two');
+  assert.equal(f.calls.filter((call) => call[0] === 'load').length, 1);
+  assert.equal(f.calls.filter((call) => call[0] === 'unload').length, 0);
+  assert.equal(f.audio.paused, false);
+
+  // La canción encadenada sigue informando con su propio número.
+  f.state(queued.seq, 4);
+  assert.equal(f.player.getPlaybackState().positionSeconds, 4);
+});
+
+test('changing what comes next replaces the queued song', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  f.state(f.current(), 175);
+  f.player.removeFromQueue(1);
+  assert.equal(f.last('setNext')[1].title, 'THREE');
+  f.player.removeFromQueue(1);
+  assert.equal(f.last('setNext')[1], '');
+  f.player.cycleRepeat();
+  assert.equal(f.last('setNext')[1].title, 'ONE');
+});
+
+test('stop at the end of the song leaves nothing queued natively', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  f.state(f.current(), 175);
+  f.player.sleepTimer.startEndOfTrack();
+  assert.equal(f.last('setNext')[1], '');
+});
+
+test('a transition that the timer rejects stays paused and reloads on resume', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const first = f.current();
+  f.state(first, 175);
+  const queued = f.last('setNext')[1];
+  // El temporizador llega después de que ExoPlayer ya hubiera cambiado.
+  f.player.sleepTimer.startEndOfTrack();
+  f.send({ type: 'transition', from: first, seq: queued.seq, position: 200000 });
+  assert.equal(f.playing(), 'two');
+  assert.equal(f.audio.paused, true);
+  assert.ok(f.last('unload'));
+  f.player.resume();
+  assert.match(f.last('load')[1].url, /id=two/);
+});
+
+test('without a queued song the end of the track loads the next one', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  f.send({ type: 'ended', seq: f.current(), position: 200000 });
+  assert.equal(f.playing(), 'two');
+  assert.match(f.last('load')[1].url, /id=two/);
+});
+
+test('events from a previous song are ignored', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const first = f.current();
+  f.player.next();
+  f.send({ type: 'ended', seq: first, position: 200000 });
+  f.send({ type: 'error', seq: first, code: 2 });
+  assert.equal(f.playing(), 'two');
+  assert.equal(f.audio.error, null);
+});
+
+test('losing audio focus pauses the interface and notification buttons reach the player', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  f.state(f.current(), 10);
+  f.send({ type: 'interrupted', seq: f.current() });
+  assert.equal(f.audio.paused, true);
+  assert.equal(f.player.getPlaybackState().isPlaying, false);
+  f.send({ type: 'command', name: 'play' });
+  assert.equal(f.audio.paused, false);
+  f.send({ type: 'command', name: 'next' });
+  assert.equal(f.playing(), 'two');
+  f.state(f.current(), 1);
+  f.send({ type: 'command', name: 'seek', value: 42 });
+  assert.equal(f.last('seek')[1], 42000);
+});
+
+test('a format the phone cannot decode moves on to the next source', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  f.send({ type: 'error', seq: f.current(), code: 3 });
+  assert.match(f.last('load')[1].url, /aac/);
+});
+
+test('resuming a restored queue starts natively at the saved second', () => {
+  const f = setup();
+  f.player.restore({ queue: f.tracks, index: 1, position: 73 }, f.api);
+  assert.equal(f.last('load'), undefined);
+  f.player.resume();
+  assert.equal(f.last('load')[1].startMs, 73000);
+});
+
+test('a time update sent before a seek does not move the position back', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const seq = f.current();
+  f.state(seq, 10, { seekAck: 0 });
+  f.player.seekToPosition(120);
+  f.state(seq, 11, { seekAck: 0 });
+  assert.equal(f.audio.currentTime, 120);
+});
