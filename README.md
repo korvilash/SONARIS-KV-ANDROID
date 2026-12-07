@@ -9,7 +9,7 @@ Navidrome (API Subsonic). Parte de la interfaz móvil de
 
 ## Instalar
 
-1. Desde el móvil, descarga `Sonaris-KV-1.0.0.apk` de [Releases](../../releases/latest) (el repositorio es
+1. Desde el móvil, descarga `Sonaris-KV-x.y.z.apk` de [Releases](../../releases/latest) (el repositorio es
    privado: inicia sesión en GitHub).
 2. Ábrelo y permite «instalar apps desconocidas» para el navegador o gestor de archivos que uses.
 3. Escribe la dirección de Navidrome, tu usuario y contraseña. Con «Mantener la sesión en este móvil» no

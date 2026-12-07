@@ -1,8 +1,8 @@
-# Pruebas de la 1.0.0
+# Pruebas de la 1.1.0
 
 ## Automáticas
 
-`node --test`: 171 pruebas de la interfaz y del puente de audio (con la parte nativa simulada).
+`node --test`: 175 pruebas de la interfaz y del puente de audio (con la parte nativa simulada).
 
 ## Emulador Android 16 (API 36)
 
@@ -17,6 +17,8 @@ escritorio.
 - Llamada entrante (pausa y reanuda), temporizador de apagado, cambio Wi-Fi/datos y corte de red.
 - Letras, gesto «atrás», teclado, Estadísticas, Wrapped (historias y compartir), Ritmo y ordenar playlists.
 - APK de release (minimizada): sesión, reproducción en segundo plano, controles y cierre de sesión.
+- Búsquedas recientes (1.1.0): guardar canción, álbum y artista, abrirlos, quitarlos, conservarlos tras
+  cerrar la app y actualizar encima de la 1.0.0 sin perder la sesión.
 
 ## Pendiente: solo se puede comprobar en tu móvil
 
