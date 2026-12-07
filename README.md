@@ -41,6 +41,13 @@ se apuntan solo en el móvil. Al desconectar, la música queda en pausa en el m�
 La tele tiene que poder abrir la misma dirección de Navidrome que el móvil. El volumen se cambia con el
 mando de la tele.
 
+## Precarga de la cola
+
+Mientras suena una canción se descargan a la caché de la app las **3 siguientes** de la cola. Si la Wi-Fi o los
+datos fallan un rato, siguen sonando. Gasta datos aunque luego las saltes; se desactiva en Ajustes → «Precargar
+las 3 siguientes». No ayuda con la canción que ya está sonando a medias ni con una que acabas de elegir, y al
+enviar la música a una tele no se usa. Aún no se ha probado en un móvil real.
+
 ## Sonaris Listen
 
 La app usa el mismo origen que la de escritorio (`http://127.0.0.1:38765`), que Listen admite por defecto:

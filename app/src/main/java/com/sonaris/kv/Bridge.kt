@@ -9,6 +9,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
 import androidx.media3.common.util.UnstableApi
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -36,6 +37,18 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     fun setNext(json: String) = onMain {
         app.playback.setNext(if (json.isEmpty()) null else Track.from(JSONObject(json)))
     }
+
+    @JavascriptInterface
+    fun preload(json: String) = onMain {
+        val list = JSONArray(json)
+        app.playback.preload(
+            (0 until list.length()).map { list.getJSONObject(it) }
+                .map { Preloader.Item(it.getString("key"), it.getString("url")) }
+        )
+    }
+
+    @JavascriptInterface
+    fun holdPreload(milliseconds: Int) = onMain { app.playback.holdPreload(milliseconds.toLong()) }
 
     @JavascriptInterface
     fun play() = onMain { app.playback.play() }

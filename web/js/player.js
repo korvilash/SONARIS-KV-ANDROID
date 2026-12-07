@@ -702,6 +702,29 @@
     });
   }
 
+  var PRELOAD_AHEAD = 3;
+  var preloadAt = 0;
+
+  // Las próximas de la cola, con la calidad que se usaría al reproducirlas.
+  function syncPreload() {
+    if (!audio.prefetch || !currentApi || queueIndex < 0) return;
+    preloadAt = Date.now();
+    var items = [];
+    var ahead = Quality.getState().preload ? PRELOAD_AHEAD : 0;
+    for (var step = 1; step <= ahead; step += 1) {
+      var index = queueIndex + step;
+      if (index >= queue.length) {
+        if (repeat !== 'all') break;
+        index %= queue.length;
+      }
+      var track = queue[index];
+      if (!track || !track.id || track === currentTrack) continue;
+      var source = Quality.sources(track, canPlayType)[0];
+      items.push({ key: mediaKey(track, source, 0), url: streamAddress(track.id, source, 0) });
+    }
+    audio.prefetch(items);
+  }
+
   function prepareNext() {
     if (prepared) return;
     prepared = true;
@@ -1231,6 +1254,7 @@
     currentApi = null;
     synchronizedPlayback = null;
     recentTracks = [];
+    if (audio.prefetch) audio.prefetch([]);
     sourceList = [];
     streamOffset = 0;
     scrobblePending = false;
@@ -1333,6 +1357,8 @@
     if (Media) Media.setPosition(position, duration);
     emitState();
     if (audio.paused || !duration) return;
+    // Cuando la actual ya suena con soltura se van bajando las siguientes.
+    if (position - streamOffset > 5 && Date.now() - preloadAt > 3000) syncPreload();
     if (duration - position < 30) prepareNext();
   });
   audio.addEventListener('ended', function () {
@@ -1375,6 +1401,7 @@
   });
   audio.addEventListener('waiting', function () {
     if (!loaded || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
+    if (audio.holdPrefetch) audio.holdPrefetch(15000);
     if (Quality.reportStall()) {
       setMessage('Conexión inestable: se cambia a AAC');
       applyQuality();

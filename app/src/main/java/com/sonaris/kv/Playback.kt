@@ -43,12 +43,13 @@ data class Track(
     val artist: String,
     val album: String,
     val artwork: String,
+    val key: String,
 ) {
     companion object {
         fun from(json: JSONObject) = Track(
             json.getInt("seq"), json.getString("url"), json.optLong("offsetMs"),
             json.optLong("durationMs"), json.optString("title"), json.optString("artist"),
-            json.optString("album"), json.optString("artwork"),
+            json.optString("album"), json.optString("artwork"), json.optString("key"),
         )
     }
 }
@@ -63,6 +64,7 @@ class Playback(private val app: SonarisApp) {
     private val tracks = HashMap<Int, Track>()
     private var seekAck = 0
     private var service: ListenableFuture<MediaController>? = null
+    private val preloader = Preloader(app) { key -> useDownloaded(key) }
 
     val player: ExoPlayer = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableAudioFloatOutput(true))
         .setMediaSourceFactory(
@@ -177,7 +179,13 @@ class Playback(private val app: SonarisApp) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                send("error") { put("code", mediaErrorCode(error)) }
+                var code = mediaErrorCode(error)
+                if (this@Playback.player.currentMediaItem?.localConfiguration?.uri?.scheme == "file") {
+                    // La copia descargada no sirve: se borra y la página vuelve a pedirla al servidor.
+                    current()?.let { preloader.discard(it.key) }
+                    code = 2
+                }
+                send("error") { put("code", code) }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -208,6 +216,24 @@ class Playback(private val app: SonarisApp) {
             tracks[track.seq] = track
             player.addMediaItem(mediaItem(track))
         }
+    }
+
+    /** Las próximas canciones que la página quiere tener descargadas. */
+    fun preload(items: List<Preloader.Item>) {
+        val inUse = (0 until player.mediaItemCount)
+            .mapNotNull { tracks[player.getMediaItemAt(it).mediaId.toIntOrNull()]?.key }
+            .toSet()
+        preloader.sync(items, inUse)
+    }
+
+    fun holdPreload(milliseconds: Long) = preloader.hold(milliseconds)
+
+    /** Si la que ya estaba encadenada se acaba de descargar, pasa a sonar desde el archivo. */
+    private fun useDownloaded(key: String) {
+        val after = player.currentMediaItemIndex + 1
+        if (after >= player.mediaItemCount) return
+        val track = tracks[player.getMediaItemAt(after).mediaId.toIntOrNull()] ?: return
+        if (track.key == key) player.replaceMediaItem(after, mediaItem(track))
     }
 
     fun play() {
@@ -249,7 +275,11 @@ class Playback(private val app: SonarisApp) {
         if (track.artwork.isNotEmpty()) metadata.setArtworkUri(Uri.parse("$COVER_SCHEME://${track.seq}"))
         return MediaItem.Builder()
             .setMediaId(track.seq.toString())
-            .setUri(track.url)
+            // El archivo descargado empieza en el segundo 0: no vale para una petición con timeOffset.
+            .setUri(
+                preloader.fileFor(track.key)?.takeIf { track.offsetMs == 0L }?.let { Uri.fromFile(it) }
+                    ?: Uri.parse(track.url)
+            )
             .setMediaMetadata(metadata.build())
             .build()
     }

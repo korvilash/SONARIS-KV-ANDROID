@@ -256,6 +256,9 @@
         s.seq = ++counter;
         bridge.unload();
       },
+      // Próximas canciones ([{ key, url }]) que Android debe tener descargadas.
+      prefetch: function (items) { bridge.preload(JSON.stringify(items)); },
+      holdPrefetch: function (milliseconds) { bridge.holdPreload(milliseconds); },
       // Canción que ExoPlayer debe encadenar sin pausa; null para ninguna.
       setNext: function (item) {
         if (adoptable || s.pending || !s.url) return;
@@ -286,6 +289,9 @@
       remote: function () { return current !== local; },
       load: function (json) { current.load(json); },
       setNext: function (json) { current.setNext(json); },
+      // La tele pide el audio por su cuenta: solo se descarga para el móvil.
+      preload: function (json) { if (current === local) local.preload(json); },
+      holdPreload: function (milliseconds) { if (current === local) local.holdPreload(milliseconds); },
       play: function () { current.play(); },
       pause: function () { current.pause(); },
       seek: function (positionMs, ack) { current.seek(positionMs, ack); },

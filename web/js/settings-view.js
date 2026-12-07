@@ -76,6 +76,13 @@
     protect.appendChild(node('strong', '', 'Bajar a AAC si hay cortes: ' + (state.protect ? 'sí' : 'no')));
     protect.appendChild(node('small', '', 'Tres cortes en un minuto bajan la calidad hasta cambiar de red.'));
 
+    var ahead = button(section, '', function () { change({ preload: !state.preload }); },
+      'settings-choice' + (state.preload ? ' is-active' : ''));
+    ahead.setAttribute('aria-pressed', String(state.preload));
+    ahead.appendChild(node('strong', '', 'Precargar las 3 siguientes: ' + (state.preload ? 'sí' : 'no')));
+    ahead.appendChild(node('small', '',
+      'Sigue sonando si la conexión falla un rato. Gasta datos aunque luego saltes canciones.'));
+
     if (state.mode === 'auto') section.appendChild(node('p', 'settings-status', networkText(state)));
   }
 

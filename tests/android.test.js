@@ -16,6 +16,7 @@ function setup() {
   const bridge = {
     load: record('load'), setNext: record('setNext'), play: record('play'), pause: record('pause'),
     seek: record('seek'), unload: record('unload'), copy: record('copy'),
+    preload: record('preload'), holdPreload: record('holdPreload'),
     insets: () => '{"top":40,"bottom":24,"left":0,"right":0}',
     network: () => 'unmetered', version: () => '1.0.0'
   };
@@ -61,6 +62,20 @@ function setup() {
   return { context, calls, player, api, tracks, last, send, state, current, style,
     audio: context.SonarisAndroid.audio, playing: () => player.getCurrentTrack().id };
 }
+
+test('the next three songs of the queue are downloaded ahead, unless turned off', () => {
+  const f = setup();
+  const five = ['one', 'two', 'three', 'four', 'five'].map((id) => ({ id, title: id, duration: 200, suffix: 'flac' }));
+  f.player.playQueue(five, f.api, 0);
+  f.state(f.current(), 3);
+  assert.equal(f.last('preload'), undefined);
+  f.state(f.current(), 8);
+  const items = f.last('preload')[1];
+  assert.deepEqual(items.map((item) => item.url.match(/id=(\w+)/)[1]), ['two', 'three', 'four']);
+  assert.equal(items[0].key.split('|')[0], 'two');
+  f.player.stop();
+  assert.equal(f.last('preload')[1].length, 0);
+});
 
 test('the system bars become CSS safe areas', () => {
   const { style } = setup();
@@ -210,4 +225,7 @@ test('el reparto de salida vacía la anterior y envía las órdenes a la nueva',
   router.use(null);
   assert.ok(!router.remote());
   assert.deepStrictEqual(log, ['movil play', 'movil unload', 'tele seek 10', 'tele unload']);
+  // A la tele no se le descarga nada por adelantado.
+  router.use(make('tele'));
+  assert.doesNotThrow(() => router.preload('[]'));
 });

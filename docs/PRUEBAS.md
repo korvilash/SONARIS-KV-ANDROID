@@ -29,6 +29,14 @@ escritorio.
   desde cada lado, reconectar y escuchas registradas solo por el móvil.
 - [ ] **Falta oírlo en la tele real** y una sesión larga con el móvil bloqueado.
 
+## Precarga de la cola (1.3.0)
+
+- `node --test`: la página pide las 3 siguientes y ninguna a la tele.
+- `Preloader.kt` ejecutado en el PC con sustitutos de `Handler` y `Context` contra un servidor local: orden,
+  cortes a medias, respuestas de error, archivos enormes, cambios de cola y atascos.
+- [ ] **Sin probar en emulador ni en móvil**: reproducir desde el archivo descargado, cortar la red con la
+  pantalla apagada y adelantar dentro de una transcodificación precargada.
+
 ## Pendiente: solo se puede comprobar en tu móvil
 
 - [ ] Contra tu Navidrome real, con tus formatos (en especial ALAC y audio de alta resolución).

@@ -8,7 +8,7 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, preload: true };
   // Formatos que ExoPlayer reproduce sin convertir. Un ALAC dentro de .m4a depende
   // del teléfono: si no puede, se pasa a la siguiente fuente (FLAC sin pérdida).
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'webm', 'mka'];
@@ -37,7 +37,8 @@
     return {
       mode: ['max', 'aac', 'auto'].indexOf(saved.mode) >= 0 ? saved.mode : DEFAULTS.mode,
       bitrate: BITRATES.indexOf(saved.bitrate) >= 0 ? saved.bitrate : DEFAULTS.bitrate,
-      protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect)
+      protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
+      preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload)
     };
   }
 
@@ -157,6 +158,7 @@
       settings.protect = Boolean(changes.protect);
       degraded = false;
     }
+    if (changes.preload !== undefined) settings.preload = Boolean(changes.preload);
     save();
     emit();
     return refresh();
@@ -167,6 +169,7 @@
       mode: settings.mode,
       bitrate: settings.bitrate,
       protect: settings.protect,
+      preload: settings.preload,
       network: network,
       degraded: degraded,
       effective: effective()
