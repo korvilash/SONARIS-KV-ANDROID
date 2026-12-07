@@ -294,8 +294,18 @@
     api.network = function () { return bridge.network(); };
     api.onNetwork = function (listener) { networkListeners.push(listener); };
     api.version = function () { return bridge.version(); };
+    var tvSearch = null;
+    api.findTvs = function (address) {
+      return new Promise(function (resolve) {
+        tvSearch = resolve;
+        bridge.findTvs(address || '');
+      });
+    };
     api.receive = function (event) {
-      if (event.type === 'command') {
+      if (event.type === 'tvs') {
+        if (tvSearch) tvSearch(event);
+        tvSearch = null;
+      } else if (event.type === 'command') {
         if (root.SonarisMediaSession) root.SonarisMediaSession.command(event.name, event.value);
       } else if (event.type === 'network') {
         networkListeners.forEach(function (listener) { listener(event.value); });

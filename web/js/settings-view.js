@@ -88,6 +88,8 @@
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });
 
+    root.SonarisTvLink.render(card('Tele (prueba)'));
+
     var account = card('Cuenta');
     account.appendChild(node('p', 'settings-note', context.username + ' · ' + context.serverUrl));
     button(account, 'Cerrar sesión', context.logout, 'settings-button is-danger');

@@ -47,6 +47,12 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     @JavascriptInterface
     fun unload() = onMain { app.playback.unload() }
 
+    /** Busca teles en la Wi-Fi; la respuesta llega como aviso "tvs". */
+    @JavascriptInterface
+    fun findTvs(address: String) = onMain {
+        TvFinder.search(app, address.trim()) { result -> main.post { web.emit(result) } }
+    }
+
     @JavascriptInterface
     fun insets(): String = web.insets
 
