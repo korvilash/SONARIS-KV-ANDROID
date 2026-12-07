@@ -21,6 +21,9 @@
   var network = currentNetwork();
   var stalls = [];
   var degraded = false;
+  // 'tele' mientras se envía la música a una tele Samsung.
+  var output = '';
+  var TV_NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac'];
   var warmed = Object.create(null);
 
   function currentNetwork() {
@@ -94,6 +97,12 @@
     var suffix = String((track && track.suffix) || '').toLowerCase();
     var bitrate = settings.bitrate;
     var list = [];
+    if (output === 'tele') {
+      // Tizen no reproduce bien el FLAC directo (igual que su app): va en MP3.
+      if (TV_NATIVE.indexOf(suffix) >= 0) list.push(raw(describeOriginal(track)));
+      list.push(transcode('mp3', 320), transcode('aac', 256));
+      return list;
+    }
     var native = playable(suffix);
     if (quality === 'max') {
       if (native) list.push(raw(describeOriginal(track || {})));
@@ -169,6 +178,7 @@
     getState: getState,
     effective: effective,
     sources: sources,
+    setOutput: function (value) { output = value || ''; },
     update: update,
     refresh: refresh,
     reportStall: reportStall,

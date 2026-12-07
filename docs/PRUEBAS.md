@@ -1,8 +1,8 @@
-# Pruebas de la 1.1.0
+# Pruebas de la 1.2.0
 
 ## Automáticas
 
-`node --test`: 175 pruebas de la interfaz y del puente de audio (con la parte nativa simulada).
+`node --test`: 181 pruebas de la interfaz y del puente de audio (con la parte nativa simulada).
 
 ## Emulador Android 16 (API 36)
 
@@ -19,6 +19,15 @@ escritorio.
 - APK de release (minimizada): sesión, reproducción en segundo plano, controles y cierre de sesión.
 - Búsquedas recientes (1.1.0): guardar canción, álbum y artista, abrirlos, quitarlos, conservarlos tras
   cerrar la app y actualizar encima de la 1.0.0 sin perder la sesión.
+
+## Enviar a la tele (1.2.0)
+
+- En una tele Samsung real (65" QLED) y un móvil real: **solo la conexión** (encontrarla y hablarse), con
+  una versión de prueba anterior.
+- Con la app de la tele en un navegador del PC, Smart View simulado y el móvil en el emulador: reproducir,
+  letra, encadenar con el móvil bloqueado, controles de la notificación y del mando, saltar, desconectar
+  desde cada lado, reconectar y escuchas registradas solo por el móvil.
+- [ ] **Falta oírlo en la tele real** y una sesión larga con el móvil bloqueado.
 
 ## Pendiente: solo se puede comprobar en tu móvil
 

@@ -30,6 +30,21 @@ web/ (HTML, CSS, JavaScript)          app/ (Kotlin)
 - El WebView pertenece a la aplicación, no a la actividad: sigue vivo al cerrar la pantalla de la app
   mientras suena música.
 
+## Enviar a la tele
+
+`js/android.js` reparte las órdenes de audio a ExoPlayer o a la tele; `player.js` no distingue una de otra,
+así que la cola, las escuchas y los reintentos son siempre los del móvil.
+
+- `TvFinder.kt` pregunta a las direcciones de la Wi-Fi por el servicio Smart View (puerto 8001).
+- `js/tv-link.js` habla con la app de la tele por un canal Smart View (`com.sonaris.kv.tele`). La tele
+  responde con los mismos avisos que ExoPlayer y encadena sola la canción siguiente.
+- `TvPlayer.kt` representa en la notificación lo que suena en la tele; un bloqueo de CPU mantiene la
+  conexión con la pantalla apagada mientras suena.
+- La tele recibe direcciones de audio con las credenciales del móvil, en la red local y sin cifrar, y las
+  olvida al desconectar. Solo escucha mientras está abierta «Conectar móvil».
+
+Para probar sin tele: `node tools/smartview-simulado.js`.
+
 ## Origen de la página
 
 `http://127.0.0.1:38765`, interceptado dentro del WebView (no se abre ningún puerto). Es el origen de la

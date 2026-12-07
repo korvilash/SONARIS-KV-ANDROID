@@ -116,6 +116,7 @@
         <img id="player-cover" class="player-cover" alt="" role="button" tabindex="0">
         <div class="now-playing">
           <span id="player-title" role="button" tabindex="0">Nada en reproducción</span>
+          <span id="tv-badge" class="tv-badge" hidden></span>
           <button id="player-artist" class="player-context-link" type="button" hidden></button>
           <button id="player-album" class="player-context-link" type="button" hidden></button>
         </div>
@@ -159,6 +160,7 @@
           <button class="tab" type="button" data-section="listen"><img src="assets/icons/listen.svg?v=3" alt="">Estadísticas</button>
           <button class="tab" type="button" data-section="wrapped"><img src="assets/icons/wrapped.svg?v=3" alt="">Wrapped</button>
           <button class="tab" type="button" data-section="settings"><img src="assets/icons/server.svg?v=3" alt="">Ajustes</button>
+          <button class="sheet-action" type="button" data-tv-open><img src="assets/icons/now-playing.svg?v=3" alt="">Tele</button>
         </div>
         <button id="disconnect-button" type="button" class="sheet-item is-danger">Cerrar sesión</button>
       </div>
@@ -171,6 +173,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
       <span id="quality-label" class="quality-label"></span>
+      <button class="icon-button tv-button" type="button" data-tv-open aria-label="Conectar a la tele">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8"/></svg>
+      </button>
       <button id="full-more" class="icon-button" type="button" aria-label="Más opciones">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>
       </button>
@@ -224,6 +229,19 @@
     <div class="sheet-card">
       <h2 id="action-sheet-title"></h2>
       <div id="action-sheet-items"></div>
+      <button type="button" class="sheet-item sheet-cancel" data-sheet-close>Cerrar</button>
+    </div>
+  </section>
+
+  <section id="tv-sheet" class="sheet" aria-label="Conectar a la tele" hidden>
+    <div class="sheet-card">
+      <h2>Conectar a la tele</h2>
+      <p id="tv-status" class="sheet-note" role="status"></p>
+      <div id="tv-list"></div>
+      <button type="button" id="tv-search" class="sheet-item">Buscar teles</button>
+      <input id="tv-address" class="settings-input" inputmode="decimal" placeholder="IP de la tele (si no aparece)" aria-label="IP de la tele">
+      <button type="button" id="tv-disconnect" class="sheet-item is-danger" hidden>Desconectar de la tele</button>
+      <p class="sheet-note">En la tele, abre Sonaris-KV y pulsa «Conectar móvil». Los dos en la misma Wi-Fi.</p>
       <button type="button" class="sheet-item sheet-cancel" data-sheet-close>Cerrar</button>
     </div>
   </section>

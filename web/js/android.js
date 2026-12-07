@@ -69,6 +69,8 @@
       item.startMs = Math.round(s.startAt * 1000);
       s.pending = false;
       next = null;
+      // Quien reproduzca (ExoPlayer o la tele) parte del último salto pedido.
+      item.seekAck = seekSent;
       bridge.load(JSON.stringify(item));
     }
 
@@ -271,12 +273,34 @@
     return audio;
   }
 
-  var api = { createAudio: createAudio };
+  // Reparte las órdenes a la salida activa. Al cambiar, la anterior se vacía.
+  function createRouter(local) {
+    var current = local;
+    return {
+      use: function (output) {
+        var wanted = output || local;
+        if (wanted === current) return;
+        current.unload();
+        current = wanted;
+      },
+      remote: function () { return current !== local; },
+      load: function (json) { current.load(json); },
+      setNext: function (json) { current.setNext(json); },
+      play: function () { current.play(); },
+      pause: function () { current.pause(); },
+      seek: function (positionMs, ack) { current.seek(positionMs, ack); },
+      unload: function () { current.unload(); }
+    };
+  }
+
+  var api = { createAudio: createAudio, createRouter: createRouter };
 
   if (root.SonarisBridge) {
     var bridge = root.SonarisBridge;
     var networkListeners = [];
-    var audio = createAudio(bridge, function () {
+    // La salida puede ser ExoPlayer (el puente) o una tele (tv-link.js).
+    var router = createRouter(bridge);
+    var audio = createAudio(router, function () {
       return root.SonarisMediaSession ? root.SonarisMediaSession.info() : null;
     });
 
@@ -290,6 +314,8 @@
     applyInsets(JSON.parse(bridge.insets()));
 
     api.audio = audio;
+    api.setOutput = router.use;
+    api.tvEvent = function (event) { if (router.remote()) audio.receive(event); };
     api.bridge = bridge;
     api.network = function () { return bridge.network(); };
     api.onNetwork = function (listener) { networkListeners.push(listener); };
@@ -316,7 +342,7 @@
         if (!event.open && active && active.blur && active.matches('input, textarea')) active.blur();
       } else if (event.type === 'back') {
         if (root.SonarisShell) root.SonarisShell.back();
-      } else {
+      } else if (!router.remote()) {
         audio.receive(event);
       }
     };

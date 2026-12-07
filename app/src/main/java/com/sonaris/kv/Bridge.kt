@@ -27,7 +27,9 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     @JavascriptInterface
     fun load(json: String) = onMain {
         val item = JSONObject(json)
-        app.playback.load(Track.from(item), item.optLong("startMs"), item.optBoolean("autoplay"))
+        app.playback.load(
+            Track.from(item), item.optLong("startMs"), item.optBoolean("autoplay"), item.optInt("seekAck"),
+        )
     }
 
     @JavascriptInterface
@@ -52,6 +54,10 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     fun findTvs(address: String) = onMain {
         TvFinder.search(app, address.trim()) { result -> main.post { web.emit(result) } }
     }
+
+    /** Lo que suena en la tele, para la notificación; con active=false vuelve ExoPlayer. */
+    @JavascriptInterface
+    fun remote(json: String) = onMain { app.playback.remote(JSONObject(json)) }
 
     @JavascriptInterface
     fun insets(): String = web.insets

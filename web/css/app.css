@@ -398,7 +398,7 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
 .sheet-cancel { background: transparent; text-align: center; }
 .sheet-note { color: var(--muted); font-size: .8rem; }
 .sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
-.sheet-grid .tab { display: flex; flex-direction: column; align-items: center; gap: .4rem; min-height: 78px; justify-content: center; font-size: .78rem; }
+.sheet-grid .tab, .sheet-grid .sheet-action { display: flex; flex-direction: column; align-items: center; gap: .4rem; min-height: 78px; justify-content: center; font-size: .78rem; }
 .sheet-grid img { width: 26px; height: 26px; }
 .timer-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
 .timer-presets button { min-height: 52px; padding: .3rem; }
@@ -443,3 +443,8 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
   .full-player { overflow-y: auto; }
   .full-stage { flex: 0 0 55dvh; }
 }
+
+/* Envío a la tele */
+#tv-list { display: grid; gap: .5rem; }
+.tv-badge { color: var(--accent); font-size: .72rem; font-weight: 700; }
+:root.on-tv .tv-button { color: var(--accent); }

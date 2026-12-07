@@ -146,6 +146,10 @@ http.createServer(async (request, response) => {
   const reply = (body) => response.writeHead(200, { ...cors, 'Content-Type': 'application/json' })
     .end(JSON.stringify({ 'subsonic-response': body }));
   if (!valid) return reply({ status: 'failed', error: { code: 40, message: 'Usuario o contraseña incorrectos' } });
+  if (method === 'scrobble') {
+    streamLog.push({ scrobble: (songs.find((s) => s.id === query.get('id')) || {}).title,
+      submission: query.get('submission'), agent: /Android/.test(request.headers['user-agent']) ? 'movil' : 'otro' });
+  }
   if (method === 'getCoverArt' || method === 'getAvatar') {
     const song = songs.find((s) => s.albumId === query.get('id') || s.id === query.get('id'));
     const cover = song && path.join(path.dirname(song.file), 'cover.jpg');

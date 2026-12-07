@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingSimpleBasePlayer
@@ -96,6 +97,39 @@ class Playback(private val app: SonarisApp) {
         .setBitmapLoader(CacheBitmapLoader(CoverLoader()))
         .build()
 
+    private var tv: TvPlayer? = null
+    private var tvCover = "" to ""
+    private var tvCovers = 0
+    private val awake = app.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SonarisKV:tele").apply { setReferenceCounted(false) }
+
+    /** La música suena en la tele: la notificación pasa a representar lo que hay allí. */
+    fun remote(json: JSONObject) {
+        if (!json.optBoolean("active")) {
+            val old = tv ?: return
+            tv = null
+            session.player = sessionPlayer
+            old.release()
+            if (awake.isHeld) awake.release()
+            return
+        }
+        val playing = json.optBoolean("playing")
+        val remote = tv ?: TvPlayer { name, value -> command(name, value) }.also { tv = it }
+        val artwork = json.optString("artwork")
+        if (artwork != tvCover.second) tvCover = "r${++tvCovers}" to artwork
+        remote.update(
+            TvPlayer.Now(
+                json.optString("title"), json.optString("artist"), json.optString("album"),
+                if (artwork.isEmpty()) null else Uri.parse("$COVER_SCHEME://${tvCover.first}"),
+                playing, json.optLong("positionMs"), json.optLong("durationMs"),
+            )
+        )
+        if (session.player !== remote) session.player = remote
+        // Con la pantalla apagada hay que seguir atendiendo a la tele mientras suena.
+        if (playing) awake.acquire(WAKE_MS) else if (awake.isHeld) awake.release()
+        startService()
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             sendState()
@@ -156,7 +190,8 @@ class Playback(private val app: SonarisApp) {
         })
     }
 
-    fun load(track: Track, startMs: Long, autoplay: Boolean) {
+    fun load(track: Track, startMs: Long, autoplay: Boolean, ack: Int) {
+        seekAck = ack
         tracks.clear()
         tracks[track.seq] = track
         player.setMediaItem(mediaItem(track), startMs)
@@ -323,14 +358,17 @@ class Playback(private val app: SonarisApp) {
 
         override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
             // Solo los alias propios: nunca se descarga una dirección que traiga otra app.
-            val track = uri.takeIf { it.scheme == COVER_SCHEME }?.host?.toIntOrNull()?.let { tracks[it] }
+            val alias = uri.takeIf { it.scheme == COVER_SCHEME }?.host
+            val address = (if (alias == tvCover.first) tvCover.second else alias?.toIntOrNull()?.let { tracks[it]?.artwork })
+                ?.takeIf { it.isNotEmpty() }
                 ?: return Futures.immediateFailedFuture(IllegalArgumentException("Carátula desconocida"))
-            return loader.loadBitmap(Uri.parse(track.artwork))
+            return loader.loadBitmap(Uri.parse(address))
         }
     }
 
     private companion object {
         const val TICK_MS = 500L
+        const val WAKE_MS = 10 * 60 * 1000L
         const val COVER_SCHEME = "sonaris-cover"
     }
 }

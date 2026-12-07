@@ -2,6 +2,7 @@ package com.sonaris.kv
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.text.Html
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -50,7 +51,9 @@ object TvFinder {
         connection.readTimeout = 2000
         try {
             val device = JSONObject(connection.inputStream.bufferedReader().readText()).getJSONObject("device")
-            JSONObject().put("ip", ip).put("name", device.optString("name"))
+            // La tele envía el nombre con entidades HTML (65&quot; QLED).
+            val name = Html.fromHtml(device.optString("name"), Html.FROM_HTML_MODE_LEGACY).toString()
+            JSONObject().put("ip", ip).put("name", name)
                 .put("model", device.optString("modelName"))
         } finally {
             connection.disconnect()

@@ -27,6 +27,20 @@ Las versiones nuevas se instalan encima, sin perder la sesión.
 - Sesión cifrada con el almacén de claves de Android.
 - Gesto «atrás» de Android y compartir las imágenes del Wrapped.
 
+## Escuchar en la tele
+
+Con una tele Samsung y [Sonaris-KV para Tizen](https://github.com/korvilash/SONARIS-KV-TIZEN) 0.1.65 o
+posterior, en la misma Wi-Fi:
+
+1. En la tele, abre Sonaris-KV y pulsa **Conectar móvil** (no hace falta iniciar sesión).
+2. En el móvil, **Más → Tele** (o el icono de la tele del reproductor) y elige la tuya.
+
+La música suena en la tele y el móvil sigue mandando: cola, letra, temporizador y notificación. Las escuchas
+se apuntan solo en el móvil. Al desconectar, la música queda en pausa en el móvil, en el mismo punto.
+
+La tele tiene que poder abrir la misma dirección de Navidrome que el móvil. El volumen se cambia con el
+mando de la tele.
+
 ## Sonaris Listen
 
 La app usa el mismo origen que la de escritorio (`http://127.0.0.1:38765`), que Listen admite por defecto:

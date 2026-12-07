@@ -196,3 +196,18 @@ test('a time update sent before a seek does not move the position back', () => {
   f.state(seq, 11, { seekAck: 0 });
   assert.equal(f.audio.currentTime, 120);
 });
+
+test('el reparto de salida vacía la anterior y envía las órdenes a la nueva', () => {
+  const { createRouter } = require('../web/js/android.js');
+  const log = [];
+  const make = (name) => ({ play: () => log.push(name + ' play'), unload: () => log.push(name + ' unload'),
+    seek: (a) => log.push(name + ' seek ' + a) });
+  const router = createRouter(make('movil'));
+  router.play();
+  router.use(make('tele'));
+  router.seek(10, 1);
+  assert.ok(router.remote());
+  router.use(null);
+  assert.ok(!router.remote());
+  assert.deepStrictEqual(log, ['movil play', 'movil unload', 'tele seek 10', 'tele unload']);
+});
