@@ -89,8 +89,8 @@
   function renderLyrics() {
     var state = root.SonarisQuality.getState();
     var section = card('Letras de internet');
-    choice(section, 'Siempre', 'Si tu servidor no tiene la letra sincronizada, se busca en LRCLIB. ' +
-      'Son unos pocos KB por canción y no frena la música.',
+    choice(section, 'Siempre', 'La letra se busca primero en LRCLIB; la de tu servidor se usa si allí no está. ' +
+      'Gasta muy pocos datos y no frena la música.',
       !state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: false }); });
     choice(section, 'Solo con Wi-Fi', 'Con datos móviles se muestran solo las letras de tu servidor.',
       state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: true }); });
@@ -120,7 +120,7 @@
     app.appendChild(node('p', 'settings-note', 'Sonaris KV para Android' + (version ? ' ' + version : '') +
       '. Las versiones nuevas se publican como APK en las releases de GitHub.'));
     button(app, 'Borrar letras guardadas', function () {
-      try { root.localStorage.removeItem('sonaris-kv-lyrics-v2'); } catch (error) { /* Opcional. */ }
+      try { root.localStorage.removeItem('sonaris-kv-lyrics-v3'); } catch (error) { /* Opcional. */ }
       root.SonarisShell.toast('Letras guardadas borradas');
     });
     root.scrollTo(0, scroll);
