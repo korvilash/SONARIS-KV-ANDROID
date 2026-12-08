@@ -8,7 +8,7 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, preload: true };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, preload: true, lyricsWifi: false };
   // Formatos que ExoPlayer reproduce sin convertir. Un ALAC dentro de .m4a depende
   // del teléfono: si no puede, se pasa a la siguiente fuente (FLAC sin pérdida).
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'webm', 'mka'];
@@ -38,7 +38,8 @@
       mode: ['max', 'aac', 'auto'].indexOf(saved.mode) >= 0 ? saved.mode : DEFAULTS.mode,
       bitrate: BITRATES.indexOf(saved.bitrate) >= 0 ? saved.bitrate : DEFAULTS.bitrate,
       protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
-      preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload)
+      preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload),
+      lyricsWifi: Boolean(saved.lyricsWifi)
     };
   }
 
@@ -159,9 +160,15 @@
       degraded = false;
     }
     if (changes.preload !== undefined) settings.preload = Boolean(changes.preload);
+    if (changes.lyricsWifi !== undefined) settings.lyricsWifi = Boolean(changes.lyricsWifi);
     save();
     emit();
     return refresh();
+  }
+
+  // Letras de internet: siempre, o solo en una red sin límite de datos.
+  function lyricsOnline() {
+    return Promise.resolve(!settings.lyricsWifi || currentNetwork() === 'unmetered');
   }
 
   function getState() {
@@ -170,6 +177,7 @@
       bitrate: settings.bitrate,
       protect: settings.protect,
       preload: settings.preload,
+      lyricsWifi: settings.lyricsWifi,
       network: network,
       degraded: degraded,
       effective: effective()
@@ -179,6 +187,7 @@
   var service = {
     BITRATES: BITRATES,
     getState: getState,
+    lyricsOnline: lyricsOnline,
     effective: effective,
     sources: sources,
     setOutput: function (value) { output = value || ''; },

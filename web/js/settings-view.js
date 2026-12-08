@@ -86,11 +86,27 @@
     if (state.mode === 'auto') section.appendChild(node('p', 'settings-status', networkText(state)));
   }
 
+  function renderLyrics() {
+    var state = root.SonarisQuality.getState();
+    var section = card('Letras de internet');
+    choice(section, 'Siempre', 'Si tu servidor no tiene la letra sincronizada, se busca en LRCLIB. ' +
+      'Son unos pocos KB por canción y no frena la música.',
+      !state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: false }); });
+    choice(section, 'Solo con Wi-Fi', 'Con datos móviles se muestran solo las letras de tu servidor.',
+      state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: true }); });
+    if (!state.lyricsWifi) return;
+    section.appendChild(node('p', 'settings-status', state.network === 'unmetered' ?
+      'Ahora estás en una red sin límite de datos: se busca en LRCLIB.' :
+      'Ahora no estás en Wi-Fi: solo tu servidor.'));
+  }
+
   function paint() {
     if (!host || !host.classList.contains('is-settings')) return;
     var scroll = root.pageYOffset;
     host.textContent = '';
     renderQuality();
+
+    renderLyrics();
 
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });
@@ -104,7 +120,7 @@
     app.appendChild(node('p', 'settings-note', 'Sonaris KV para Android' + (version ? ' ' + version : '') +
       '. Las versiones nuevas se publican como APK en las releases de GitHub.'));
     button(app, 'Borrar letras guardadas', function () {
-      try { root.localStorage.removeItem('sonaris-kv-lyrics-v1'); } catch (error) { /* Opcional. */ }
+      try { root.localStorage.removeItem('sonaris-kv-lyrics-v2'); } catch (error) { /* Opcional. */ }
       root.SonarisShell.toast('Letras guardadas borradas');
     });
     root.scrollTo(0, scroll);

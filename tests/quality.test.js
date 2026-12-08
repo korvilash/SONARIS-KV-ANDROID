@@ -106,3 +106,13 @@ test('al enviar a la tele el FLAC va en MP3 y el MP3 original', () => {
   quality.setOutput('');
   assert.strictEqual(quality.sources({ suffix: 'flac' }, null, 'max')[0].params.format, 'raw');
 });
+
+test('lyrics from the internet can be limited to Wi-Fi', async () => {
+  const { quality, change, values } = load('metered');
+  assert.equal(await quality.lyricsOnline(), true);
+  quality.update({ lyricsWifi: true });
+  assert.equal(await quality.lyricsOnline(), false);
+  assert.match(values['sonaris-kv.android.quality.v1'], /"lyricsWifi":true/);
+  change('unmetered');
+  assert.equal(await quality.lyricsOnline(), true);
+});
