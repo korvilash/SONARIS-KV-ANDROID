@@ -326,6 +326,9 @@
     api.network = function () { return bridge.network(); };
     api.onNetwork = function (listener) { networkListeners.push(listener); };
     api.version = function () { return bridge.version(); };
+    // Imágenes PNG en base64: el menú de compartir de Android o la galería.
+    api.shareImage = function (data, name) { bridge.shareImage(data, name); };
+    api.saveImage = function (data, name) { return Boolean(bridge.saveImage(data, name)); };
     var tvSearch = null;
     api.findTvs = function (address) {
       return new Promise(function (resolve) {

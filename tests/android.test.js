@@ -18,7 +18,8 @@ function setup() {
     seek: record('seek'), unload: record('unload'), copy: record('copy'),
     preload: record('preload'), holdPreload: record('holdPreload'),
     insets: () => '{"top":40,"bottom":24,"left":0,"right":0}',
-    network: () => 'unmetered', version: () => '1.0.0'
+    network: () => 'unmetered', version: () => '1.0.0',
+    shareImage: record('shareImage'), saveImage: (data, name) => { calls.push(['saveImage', data, name]); return true; }
   };
   const elements = {};
   const element = () => ({
@@ -228,4 +229,18 @@ test('el reparto de salida vacía la anterior y envía las órdenes a la nueva',
   // A la tele no se le descarga nada por adelantado.
   router.use(make('tele'));
   assert.doesNotThrow(() => router.preload('[]'));
+});
+
+test('card images go to the native share sheet and the gallery', () => {
+  const { calls } = setup();
+  const context = { SonarisBridge: {
+    insets: () => '{"top":0,"bottom":0,"left":0,"right":0}',
+    shareImage: (...args) => calls.push(['shareImage', ...args]),
+    saveImage: (...args) => { calls.push(['saveImage', ...args]); return true; }
+  }, navigator: {}, document: { documentElement: { style: { setProperty() {} } } } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(require.resolve('../web/js/android.js'), 'utf8'), context);
+  context.SonarisAndroid.shareImage('QUJD', 'a.png');
+  assert.equal(context.SonarisAndroid.saveImage('QUJD', 'b.png'), true);
+  assert.deepEqual(calls.slice(-2), [['shareImage', 'QUJD', 'a.png'], ['saveImage', 'QUJD', 'b.png']]);
 });

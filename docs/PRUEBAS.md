@@ -52,3 +52,8 @@ escritorio.
 - Si Android cierra la app, la cola vuelve en pausa y los botones de los auriculares no responden hasta
   tocar reproducir en la app.
 - No hay aviso de versión nueva dentro de la app.
+
+## Compartir fragmento de letra
+En Chromium emulando un Pixel 7 y en el emulador de Android, con letra simulada: selección, tarjeta,
+guardado en Imágenes › Sonaris KV, apertura del menú nativo, gesto «atrás» y que la música siga.
+Por probar en el móvil: compartir de verdad en Instagram y WhatsApp.

@@ -2,9 +2,12 @@ package com.sonaris.kv
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Environment
 import android.os.Handler
 import android.util.Base64
+import android.provider.MediaStore
 import android.util.Log
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
@@ -96,11 +99,37 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
             .setPrimaryClip(ClipData.newPlainText("Sonaris KV", text))
     }
 
+    /** Guarda un PNG en Imágenes/Sonaris KV. En Android 16 no hace falta ningún permiso. */
+    @JavascriptInterface
+    fun saveImage(base64: String, name: String): Boolean = runCatching {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val resolver = app.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, safeName(name))
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Sonaris KV")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        try {
+            checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+            val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            resolver.update(uri, done, null, null)
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+        true
+    }.onFailure { Log.e("SonarisKV", "No se pudo guardar la imagen", it) }.getOrDefault(false)
+
+    private fun safeName(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._-]"), "-").takeLast(60).ifEmpty { "sonaris.png" }
+
     @JavascriptInterface
     fun shareImage(base64: String, name: String) = onMain {
         val activity = web.activity ?: return@onMain
         val folder = File(app.cacheDir, "share").apply { mkdirs() }
-        val file = File(folder, name.replace(Regex("[^A-Za-z0-9._-]"), "-").takeLast(60).ifEmpty { "sonaris.png" })
+        val file = File(folder, safeName(name))
         file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND)

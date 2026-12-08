@@ -76,3 +76,9 @@ Para probar sin tu servidor: `node tools/mock-server.js CARPETA_MUSICA` (necesit
 emulador, conecta a `http://10.0.2.2:4533` con `admin` / `prueba123`.
 
 Más detalle en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) y [docs/PRUEBAS.md](docs/PRUEBAS.md).
+
+## Compartir un fragmento de letra
+En el reproductor, menú «⋯» › «Compartir fragmento de letra»: se eligen hasta 8 versos seguidos y se crea
+una tarjeta con la portada, la canción y el artista, en cuatro estilos y tres formatos (historia 9:16,
+publicación 4:5 y cuadrada). Usa la letra que ya está cargada en el reproductor.
+«Compartir» abre el menú de Android y «Guardar imagen» la deja en Imágenes › Sonaris KV.
