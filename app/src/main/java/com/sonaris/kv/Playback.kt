@@ -26,9 +26,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
@@ -89,7 +93,7 @@ class Playback(private val app: SonarisApp) {
 
     private val sessionPlayer = SessionPlayer()
 
-    val session: MediaSession = MediaSession.Builder(app, sessionPlayer)
+    val session: MediaLibrarySession = MediaLibrarySession.Builder(app, sessionPlayer, CarLibrary())
         .setSessionActivity(
             PendingIntent.getActivity(
                 app, 0, Intent(app, MainActivity::class.java),
@@ -325,9 +329,11 @@ class Playback(private val app: SonarisApp) {
     private inner class SessionPlayer : ForwardingSimpleBasePlayer(player) {
         override fun getState(): State {
             val state = super.getState()
-            // Otras apps pueden controlar la reproducción, pero no cargar contenido.
+            // Otras apps pueden controlar la reproducción, pero no cargar contenido: pedir
+            // una canción llega a CarLibrary.onSetMediaItems, que nunca carga nada.
             val commands = state.availableCommands.buildUpon()
-                .removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .add(Player.COMMAND_SET_MEDIA_ITEM)
+                .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
             if (player.mediaItemCount > 0) {
                 commands.addAll(
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
@@ -379,6 +385,54 @@ class Playback(private val app: SonarisApp) {
         }
     }
 
+    /**
+     * Lo mínimo que pide el coche para mostrar la app: una sola entrada con lo que
+     * suena. La biblioteca y la cola siguen en la página; aquí no se navega.
+     */
+    private inner class CarLibrary : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(entry(ROOT_ID, app.getString(R.string.app_name), "", true), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val track = current()
+            val now = if (track == null) entry(NOW_ID, app.getString(R.string.car_idle), "", false)
+            else entry(NOW_ID, track.title, track.artist, false)
+            val items = if (parentId == ROOT_ID && page == 0) ImmutableList.of(now) else ImmutableList.of<MediaItem>()
+            return Futures.immediateFuture(LibraryResult.ofItemList(items, params))
+        }
+
+        /** Tocar esa entrada sigue la música; no carga nada que venga de fuera. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (mediaItems.any { it.mediaId == NOW_ID }) command("play")
+            return Futures.immediateFailedFuture(UnsupportedOperationException("Solo lo que ya suena"))
+        }
+
+        private fun entry(id: String, title: String, artist: String, folder: Boolean) = MediaItem.Builder()
+            .setMediaId(id)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(title).setArtist(artist)
+                    .setIsBrowsable(folder).setIsPlayable(!folder).build()
+            )
+            .build()
+    }
+
     private inner class CoverLoader : BitmapLoader {
         private val loader = DataSourceBitmapLoader.Builder(app).build()
 
@@ -400,5 +454,7 @@ class Playback(private val app: SonarisApp) {
         const val TICK_MS = 500L
         const val WAKE_MS = 10 * 60 * 1000L
         const val COVER_SCHEME = "sonaris-cover"
+        const val ROOT_ID = "coche"
+        const val NOW_ID = "ahora"
     }
 }
