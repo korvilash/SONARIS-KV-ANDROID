@@ -20,8 +20,8 @@ android {
         // Solo Android 16 o posterior.
         minSdk = 36
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.5.10"
+        versionCode = 19
+        versionName = "1.5.11"
     }
 
     signingConfigs {
