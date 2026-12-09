@@ -1270,7 +1270,9 @@
     var source = currentSource();
     return Boolean(source && source.transcoded && !(typeof localKey !== 'undefined' && localKey));
   }
-  function syncHard() { return syncExpensive() ? 3 : 1.2; }
+  // Cambiar la velocidad se oye como cortes en algunos equipos: solo se corrige con saltos.
+  var SYNC_USE_RATE = false;
+  function syncHard() { return syncExpensive() ? 3 : 1.5; }
   function syncCooldown() { return syncExpensive() ? 8000 : 3000; }
   var syncRef = null;
   var lastHardSeekAt = 0;
@@ -1315,6 +1317,10 @@
         trackHadSeek = true;
         seekMedia(clampToTrack(hostPosition()));
       }
+      return;
+    }
+    if (!SYNC_USE_RATE) {
+      setSyncRate(1);
       return;
     }
     var rate = audio.playbackRate || 1;
