@@ -254,7 +254,13 @@ class Playback(private val app: SonarisApp) {
         sendState()
     }
 
+    /** Solo pequeños ajustes: un invitado de Ritmo acelera o frena un poco para alcanzar al anfitrión. */
+    fun speed(rate: Float) {
+        player.setPlaybackSpeed(rate.coerceIn(0.9f, 1.1f))
+    }
+
     fun unload() {
+        player.setPlaybackSpeed(1f)
         player.stop()
         player.clearMediaItems()
         tracks.clear()

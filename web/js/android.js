@@ -18,7 +18,8 @@
     var wasPlaying = false;
     var s = {
       seq: 0, url: '', pending: false, adopted: false, startAt: 0, time: 0, duration: NaN,
-      paused: true, ended: false, error: null, seeking: false, seekable: false, interrupted: false
+      paused: true, ended: false, error: null, seeking: false, seekable: false, interrupted: false,
+      rate: 1
     };
 
     function dispatch(name) {
@@ -163,6 +164,8 @@
         adoptable = null;
         settle('AbortError');
         reset();
+        // Una canción nueva suena siempre a velocidad normal.
+        if (s.rate !== 1) audio.playbackRate = 1;
         s.url = String(url);
         if (claimed) {
           s.seq = claimed.seq;
@@ -175,6 +178,14 @@
           s.adopted = false;
           s.paused = true;
         }
+      },
+      // Ritmo acelera o frena un poco al invitado hasta alcanzar al anfitrión.
+      get playbackRate() { return s.rate; },
+      set playbackRate(value) {
+        var rate = Math.max(0.9, Math.min(1.1, Number(value) || 1));
+        if (rate === s.rate) return;
+        s.rate = rate;
+        if (typeof bridge.speed === 'function') bridge.speed(rate);
       },
       get currentTime() { return s.time; },
       set currentTime(value) {
@@ -295,6 +306,7 @@
       play: function () { current.play(); },
       pause: function () { current.pause(); },
       seek: function (positionMs, ack) { current.seek(positionMs, ack); },
+      speed: function (rate) { if (typeof current.speed === 'function') current.speed(rate); },
       unload: function () { current.unload(); }
     };
   }

@@ -557,7 +557,9 @@
       var sync = synchronizedPlayback;
       synchronizedPlayback = null;
       if (sync) {
-        if (sync.positionSeconds > 0) seekMedia(sync.positionSeconds);
+        // El audio arranca donde se pidió; si la carga tardó más de 2 s, se recupera ese retraso.
+        var wanted = syncPosition(sync);
+        if (sync.isPlaying && wanted - sync.startedAt > 2) seekMedia(wanted);
         if (!sync.isPlaying) audio.pause();
       }
       if (!clockStarted) {
@@ -863,13 +865,29 @@
     document.getElementById('full-duration').textContent = clock(duration);
   }
 
+  // Posición del anfitrión según el estado recibido, sumando lo que ha tardado en usarse.
+  function syncPosition(sync) {
+    var waited = sync.isPlaying ? Math.max(0, Date.now() - sync.createdAt) / 1000 : 0;
+    return sync.positionSeconds + waited;
+  }
+
+  function syncStartPosition(sync) {
+    if (!sync) return 0;
+    sync.startedAt = syncPosition(sync);
+    return sync.startedAt;
+  }
+
   function startTrack(track, syncState) {
     // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
     if (!track || !currentApi) return;
     prepareTrack(track, syncState);
+    syncRef = syncState ? { position: syncState.positionSeconds, at: syncState.createdAt || Date.now(), playing: syncState.isPlaying } : null;
+    setSyncRate(1);
     setMessage('Preparando reproducción…');
     // Con el temporizador cumplido se carga la canción, pero no suena sola.
-    loadAudio(0, !sleepHold);
+    // En Ritmo se pide el audio ya desde el punto del anfitrión: pedirlo desde 0 y saltar después
+    // reconecta el audio (AAC) y deja un hueco sin sonido.
+    loadAudio(syncStartPosition(syncState), !sleepHold);
     emitState(true);
   }
 
@@ -1206,6 +1224,7 @@
 
   function setPlaybackLocked(locked) {
     playbackLocked = Boolean(locked);
+    if (!playbackLocked) endSync();
     [
       playButton, fullPlayButton, previousButton, nextButton, shuffleButton, repeatButton,
       document.getElementById('full-previous'), document.getElementById('full-next'),
@@ -1226,6 +1245,70 @@
     setPlayButton(Boolean(shouldPlay));
   }
 
+  // Seguimiento del anfitrión (Ritmo). En vez de saltar cada vez que hay diferencia, el invitado
+  // acelera o frena un poco (como mucho un 8 %, sin cambiar el tono) hasta alcanzarlo, y solo
+  // salta si la diferencia es grande. La posición del anfitrión se extrapola con el reloj local,
+  // así se sigue corrigiendo entre una actualización de Listen y la siguiente.
+  var SYNC_DEADBAND = 0.15;
+  var SYNC_SETTLED = 0.05;
+  var SYNC_RATE_MAX = 0.08;
+  var SYNC_GAIN = 0.5;
+  var SYNC_PAUSED_TOLERANCE = 0.3;
+
+  // Un salto en una conversión reconecta el audio (AAC) y deja unos segundos sin sonido: ahí solo
+  // se salta con mucha diferencia y se deja tiempo entre un salto y otro.
+  function syncExpensive() {
+    var source = currentSource();
+    return Boolean(source && source.transcoded && !(typeof localKey !== 'undefined' && localKey));
+  }
+  function syncHard() { return syncExpensive() ? 3 : 1.2; }
+  function syncCooldown() { return syncExpensive() ? 8000 : 3000; }
+  var syncRef = null;
+  var lastHardSeekAt = 0;
+
+  function hostPosition() {
+    return syncRef.position + (syncRef.playing ? (Date.now() - syncRef.at) / 1000 : 0);
+  }
+
+  function setSyncRate(rate) {
+    if (audio.playbackRate === rate) return;
+    try { audio.playbackRate = rate; } catch (error) { /* Sin cambio de velocidad en este navegador. */ }
+  }
+
+  function endSync() {
+    syncRef = null;
+    setSyncRate(1);
+  }
+
+  function followHost() {
+    if (!syncRef || !loaded || !currentTrack || retryTimer !== null) return;
+    if (!syncRef.playing || audio.paused) {
+      setSyncRate(1);
+      return;
+    }
+    var drift = hostPosition() - currentPosition();
+    var size = Math.abs(drift);
+    if (size > syncHard()) {
+      setSyncRate(1);
+      if (Date.now() - lastHardSeekAt > syncCooldown() && true) {
+        lastHardSeekAt = Date.now();
+        trackHadSeek = true;
+        seekMedia(clampToTrack(hostPosition()));
+      }
+      return;
+    }
+    if (size < (audio.playbackRate === 1 ? SYNC_DEADBAND : SYNC_SETTLED)) {
+      setSyncRate(1);
+      return;
+    }
+    setSyncRate(1 + Math.max(-SYNC_RATE_MAX, Math.min(SYNC_RATE_MAX, drift * SYNC_GAIN)));
+  }
+
+  function clampToTrack(target) {
+    var length = getDuration();
+    return length ? Math.min(target, Math.max(0, length - 1)) : target;
+  }
+
   function setSynchronizedQueue(tracks) {
     queue = (tracks || []).slice();
     queueIndex = -1;
@@ -1239,7 +1322,8 @@
     currentApi = api;
     var syncState = {
       positionSeconds: targetPositionSeconds,
-      isPlaying: Boolean(shouldPlay)
+      isPlaying: Boolean(shouldPlay),
+      createdAt: Date.now()
     };
     var synchronizedQueue = [track].concat(upcomingTracks || []);
     if (!currentTrack || currentTrack.id !== track.id) {
@@ -1256,18 +1340,28 @@
       shuffleBaseQueue = null;
       notifyQueue();
     }
-    if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
-      trackHadSeek = true;
-      var duration = getDuration();
-      if (loaded) {
-        seekMedia(duration ? Math.min(targetPositionSeconds, Math.max(0, duration - 1)) : targetPositionSeconds);
-      }
+    syncRef = { position: targetPositionSeconds, at: Date.now(), playing: Boolean(shouldPlay) };
+    var wasPlaying = loaded && !audio.paused;
+    if (!shouldPlay) {
+      setSyncRate(1);
+      setPlayingState(false);
     }
-    setPlayingState(Boolean(shouldPlay));
+    // Parado, o a punto de reanudar, el salto no se oye: se coloca en el punto exacto antes de sonar.
+    if (loaded && (!shouldPlay || !wasPlaying) &&
+        Math.abs(positionSeconds - targetPositionSeconds) > SYNC_PAUSED_TOLERANCE) {
+      trackHadSeek = true;
+      var target = clampToTrack(targetPositionSeconds);
+      seekMedia(target);
+      positionSeconds = target;
+    }
+    if (shouldPlay) setPlayingState(true);
+    followHost();
   }
 
   function stop() {
     playbackGeneration += 1;
+    syncRef = null;
+    setSyncRate(1);
     loadToken += 1;
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
@@ -1379,6 +1473,7 @@
     var position = currentPosition();
     var duration = getDuration();
     updateProgress(position, duration);
+    followHost();
     // El límite de reanudaciones es por cortes seguidos, no por canción.
     if (resumeAttempts && position - resumedFrom > 30) resumeAttempts = 0;
     if (Media) Media.setPosition(position, duration);

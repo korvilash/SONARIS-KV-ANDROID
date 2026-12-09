@@ -15,7 +15,7 @@ function setup() {
   };
   const bridge = {
     load: record('load'), setNext: record('setNext'), play: record('play'), pause: record('pause'),
-    seek: record('seek'), unload: record('unload'), copy: record('copy'),
+    seek: record('seek'), speed: record('speed'), unload: record('unload'), copy: record('copy'),
     preload: record('preload'), holdPreload: record('holdPreload'),
     insets: () => '{"top":40,"bottom":24,"left":0,"right":0}',
     network: () => 'unmetered', version: () => '1.0.0',
@@ -243,4 +243,19 @@ test('card images go to the native share sheet and the gallery', () => {
   context.SonarisAndroid.shareImage('QUJD', 'a.png');
   assert.equal(context.SonarisAndroid.saveImage('QUJD', 'b.png'), true);
   assert.deepEqual(calls.slice(-2), [['shareImage', 'QUJD', 'a.png'], ['saveImage', 'QUJD', 'b.png']]);
+});
+
+test('a Ritmo guest speeds up natively a little, within limits, and a new song plays at normal speed', () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  assert.equal(f.audio.playbackRate, 1);
+  f.audio.playbackRate = 1.05;
+  assert.deepEqual(f.last('speed'), ['speed', 1.05]);
+  f.audio.playbackRate = 1.05;
+  assert.equal(f.calls.filter((call) => call[0] === 'speed').length, 1);
+  f.audio.playbackRate = 1.5;
+  assert.deepEqual(f.last('speed'), ['speed', 1.1]);
+  f.player.next(true);
+  assert.deepEqual(f.last('speed'), ['speed', 1]);
+  assert.equal(f.audio.playbackRate, 1);
 });

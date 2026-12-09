@@ -6,7 +6,15 @@
   var OLD_PREFIX = '__sonaris_ritmo_v1_';
   var PROTOCOL = 'sonaris-ritmo';
   var VERSION = 1;
-  var TICK_MS = 2500;
+  // Latido del anfitrión y respaldo del invitado: lo normal es enterarse de los cambios al instante.
+  var TICK_MS = 2000;
+  // El anfitrión mira su reproductor con esta frecuencia y publica en cuanto algo cambia.
+  var WATCH_MS = 250;
+  // Cuánto deja el invitado la petición abierta en Listen esperando un cambio.
+  var HOLD_SECONDS = 8;
+  // Un salto mayor que esto entre lo esperado y lo que suena es un cambio de posición del anfitrión.
+  var JUMP_SECONDS = 0.8;
+  var MAX_LATENCY_MS = 1500;
   var INVITE_POLL_MS = 15000;
 
   function isInternalPlaylist(name) {
@@ -73,9 +81,23 @@
     var clearTimer = options.clearInterval || function (id) {
       root.clearInterval(id);
     };
+    var now = options.now || function () { return Date.now(); };
+    var later = options.setTimeout || function (callback, delay) {
+      return root.setTimeout(callback, delay);
+    };
+    var cancelLater = options.clearTimeout || function (id) {
+      root.clearTimeout(id);
+    };
     var session = null;
     var room = null;
     var timer = null;
+    var watchTimer = null;
+    var chainTimer = null;
+    var lastPublished = null;
+    var lastRev = null;
+    var chain = false;
+    // Lo que tarda un mensaje en llegar a Listen (media ida y vuelta), suavizado.
+    var oneWay = 0;
     var inviteTimer = null;
     var invites = [];
     var submitting = Object.create(null);
@@ -161,6 +183,19 @@
     function stopTimer() {
       if (timer !== null) clearTimer(timer);
       timer = null;
+      if (watchTimer !== null) clearTimer(watchTimer);
+      watchTimer = null;
+      if (chainTimer !== null) cancelLater(chainTimer);
+      chainTimer = null;
+      lastPublished = null;
+      lastRev = null;
+      chain = false;
+      oneWay = 0;
+    }
+
+    function measure(wireMs) {
+      var sample = Math.max(0, Math.min(MAX_LATENCY_MS, wireMs / 2));
+      oneWay = oneWay ? oneWay * 0.7 + sample * 0.3 : sample;
     }
 
     function bind(view) {
@@ -174,6 +209,7 @@
       }
       stopTimer();
       timer = setTimer(runTick, TICK_MS);
+      if (session.role === 'host') watchTimer = setTimer(watchHost, WATCH_MS);
       notify(true);
       runTick();
       return sessionSnapshot();
@@ -199,7 +235,31 @@
     }
 
     function publish(active) {
-      return roomCall(active, 'sync', { playback: playback() });
+      var started = now();
+      var data = playback();
+      lastPublished = {
+        trackId: data.trackId, isPlaying: data.isPlaying, positionMs: data.positionMs,
+        at: started, queue: data.playQueue.join(',')
+      };
+      // La posición ya tiene la edad de lo que tarde en llegar a Listen: se le indica.
+      if (oneWay) data.delayMs = Math.round(oneWay);
+      return roomCall(active, 'sync', { playback: data }).then(function (view) {
+        measure(now() - started);
+        return view;
+      });
+    }
+
+    // Publica sin esperar al latido cuando el anfitrión pausa, reanuda, salta o cambia de canción.
+    function watchHost() {
+      if (!session || session.role !== 'host' || ticking || !lastPublished) return;
+      var data = playback();
+      var last = lastPublished;
+      var expected = last.positionMs + (last.isPlaying ? now() - last.at : 0);
+      if (data.trackId !== last.trackId || data.isPlaying !== last.isPlaying ||
+          data.playQueue.join(',') !== last.queue ||
+          Math.abs(data.positionMs - expected) > JUMP_SECONDS * 1000) {
+        runTick();
+      }
     }
 
     function accept(active, item) {
@@ -224,9 +284,16 @@
     }
 
     function guestTick(active) {
-      return roomCall(active, 'sync').then(function (view) {
+      var requestedAt = now();
+      // Con la última versión ya recibida, Listen mantiene la petición abierta hasta que cambie algo.
+      var wait = lastRev === null ? {} : { since: lastRev, hold: HOLD_SECONDS };
+      return roomCall(active, 'sync', wait).then(function (view) {
         if (session !== active) return null;
-        var target = (view.positionMs + (view.isPlaying ? view.positionAgeMs : 0)) / 1000;
+        lastRev = typeof view.rev === 'number' ? view.rev : null;
+        chain = lastRev !== null;
+        // Lo que esperó en el servidor no es red; se resta para medirla.
+        measure(now() - requestedAt - (Number(view.heldMs) || 0));
+        var target = (view.positionMs + (view.isPlaying ? view.positionAgeMs + oneWay : 0)) / 1000;
         var hostTrackId = view.currentTrack && view.currentTrack.trackId;
         var local = player.getCurrentTrack();
         var current = player.getPlaybackState();
@@ -252,8 +319,9 @@
           });
         }
         var needsLoad = !local || String(local.id) !== String(hostTrackId);
-        if (!needsLoad && !queueChanged && current.isPlaying === view.isPlaying &&
-            Math.abs(current.positionSeconds - target) <= 2) return null;
+        // Parado y en su sitio no hay nada que hacer; sonando, el reproductor ajusta la deriva.
+        if (!needsLoad && !queueChanged && current.isPlaying === view.isPlaying && !view.isPlaying &&
+            Math.abs(current.positionSeconds - target) <= 0.3) return null;
         return Promise.all([
           needsLoad ? api.getSong(hostTrackId) : local,
           queueChanged ? loadUpcoming() : null
@@ -287,12 +355,17 @@
         ticking = null;
         if (session !== active) return null;
         notify(false);
+        // Siguiente espera enseguida: así no se pierde ningún cambio entre una petición y otra.
+        if (active.role === 'guest' && chain && chainTimer === null) {
+          chainTimer = later(function () { chainTimer = null; runTick(); }, 20);
+        }
         if (active.role === 'host' && room.hadParticipants && !room.participants.length) {
           return leave('La sala se cerró automáticamente al quedar solo el anfitrión.');
         }
         return null;
       }).catch(function (error) {
         ticking = null;
+        chain = false;
         if (session !== active) return;
         if (error.status === 410 || (active.role === 'guest' && error.status === 403)) drop(error.message);
         else fail(error);
