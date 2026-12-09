@@ -71,6 +71,7 @@
   var stateListener = null;
   var lastStateAt = 0;
   var nowPlayingSent = false;
+  var trackFinished = false;
   var scrobbled = false;
   var scrobblePending = false;
   var nextScrobbleAttempt = 0;
@@ -815,6 +816,7 @@
     currentTrack = track;
     synchronizedPlayback = syncState || null;
     nowPlayingSent = false;
+    trackFinished = false;
     scrobbled = false;
     scrobblePending = false;
     nextScrobbleAttempt = 0;
@@ -983,6 +985,7 @@
       return;
     }
     wantsPlaying = false;
+    trackFinished = true;
     setPlayButton(false);
     setMessage('Reproducción finalizada');
     emitState(true);
@@ -1139,6 +1142,11 @@
     if ((playbackLocked && !sleepHold) || !currentTrack || !currentApi) return;
     userIntent();
     wantsPlaying = true;
+    if (trackFinished) {
+      // Tras acabar la última canción hay que empezar una escucha nueva, no reanudar la vieja.
+      startTrack(currentTrack);
+      return;
+    }
     if (!loaded || audio.error) {
       // La calidad puede haber cambiado desde que la canción quedó preparada.
       if (!loaded) {

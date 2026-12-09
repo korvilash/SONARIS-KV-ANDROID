@@ -48,6 +48,9 @@ function createPlayer(lyricsService, localStorage, extra) {
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
+    // Un <audio> real queda en pausa al terminar; play() dispara además el evento «play».
+    finish() { position = audio.duration; state = 'PAUSED'; events.ended(); },
+    playEvent() { if (events.play) events.play(); },
     fail(code) { audio.error = { code }; events.error(); }
   };
   const document = {
@@ -879,4 +882,21 @@ test('jumping while paused moves the position at once', () => {
   fixture.player.seekToPosition(120);
   assert.equal(fixture.player.getPlaybackState().positionSeconds, 120);
   assert.equal(fixture.element('full-elapsed').textContent, '2:00');
+});
+
+test('pressing play after the last track ended starts a fresh scrobble session', () => {
+  const fixture = createPlayer();
+  const calls = [];
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble(id, time, submission) { calls.push(submission); return Promise.resolve(); }
+  };
+  fixture.player.play({ id: 'song-1', title: 'One', duration: 180 }, api);
+  fixture.media.finish();
+  const opens = fixture.streamRequests.length;
+  calls.length = 0;
+  fixture.player.toggle();
+  fixture.media.playEvent();
+  assert.equal(fixture.streamRequests.length, opens + 1, 'the track is loaded again');
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
 });
