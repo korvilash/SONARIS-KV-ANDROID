@@ -295,9 +295,6 @@ body::before {
 .wrapped-wall { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 .wrapped-admin-actions, .wrapped-year-picker { display: flex; flex-wrap: wrap; gap: .5rem; }
 .wrapped-admin-actions button { flex: 1 1 45%; }
-.stories { padding: 0 !important; background: #000 !important; }
-.stories-frame { width: 100% !important; max-width: 500px; height: 100dvh !important; border-radius: 0 !important; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
-.stories .stories-control { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 
 /* ---- Ajustes ---- */
 .settings-card { display: flex; flex-direction: column; gap: .5rem; }

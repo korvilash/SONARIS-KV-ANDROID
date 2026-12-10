@@ -179,7 +179,7 @@
     return document.querySelector(selector + ':not([hidden])');
   }
   function currentLayer() {
-    if (document.querySelector('.stories')) {
+    if (document.querySelector('.wx')) {
       return function () {
         root.dispatchEvent(new root.KeyboardEvent('keydown', { key: 'Escape' }));
       };
@@ -261,7 +261,7 @@
     var dy = point.clientY - touch.y;
     var target = touch.target;
     touch = null;
-    if (!target.closest || target.closest('input, select, textarea, .sheet, .overlay-panel, .stories, .lyric-share')) return;
+    if (!target.closest || target.closest('input, select, textarea, .sheet, .overlay-panel, .wx, .lyric-share')) return;
     var horizontal = Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6;
     if (!fullPlayer.hidden) {
       // Deslizar hacia abajo cierra, salvo donde hay texto que desplazar: la cola o la letra completa.
