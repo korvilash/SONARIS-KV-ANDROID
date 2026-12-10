@@ -184,10 +184,16 @@ class Playback(private val app: SonarisApp) {
 
             override fun onPlayerError(error: PlaybackException) {
                 var code = mediaErrorCode(error)
-                if (this@Playback.player.currentMediaItem?.localConfiguration?.uri?.scheme == "file") {
-                    // La copia descargada no sirve: se borra y la página vuelve a pedirla al servidor.
-                    current()?.let { preloader.discard(it.key) }
-                    code = 2
+                val uri = this@Playback.player.currentMediaItem?.localConfiguration?.uri
+                if (uri?.scheme == "file") {
+                    if (uri.path.orEmpty().startsWith(app.downloads.folder.absolutePath)) {
+                        // La descarga no se puede reproducir: la página pasa al servidor.
+                        code = 4
+                    } else {
+                        // La copia precargada no sirve: se borra y la página vuelve a pedirla al servidor.
+                        current()?.let { preloader.discard(it.key) }
+                        code = 2
+                    }
                 }
                 send("error") { put("code", code) }
             }
@@ -452,6 +458,12 @@ class Playback(private val app: SonarisApp) {
             val address = (if (alias == tvCover.first) tvCover.second else alias?.toIntOrNull()?.let { tracks[it]?.artwork })
                 ?.takeIf { it.isNotEmpty() }
                 ?: return Futures.immediateFailedFuture(IllegalArgumentException("Carátula desconocida"))
+            // Las descargadas llevan la dirección de la página, donde no escucha ningún puerto.
+            if (address.startsWith(OFFLINE_COVER)) {
+                val file = app.downloads.file(address.removePrefix(OFFLINE_COVER))
+                    ?: return Futures.immediateFailedFuture(IllegalArgumentException("Carátula borrada"))
+                return loader.loadBitmap(Uri.fromFile(file))
+            }
             return loader.loadBitmap(Uri.parse(address))
         }
     }
@@ -460,6 +472,7 @@ class Playback(private val app: SonarisApp) {
         const val TICK_MS = 500L
         const val WAKE_MS = 10 * 60 * 1000L
         const val COVER_SCHEME = "sonaris-cover"
+        const val OFFLINE_COVER = "http://127.0.0.1:38765/offline/"
         const val ROOT_ID = "coche"
         const val NOW_ID = "ahora"
     }

@@ -73,13 +73,15 @@
     }
     proxy('.track-play', 'Reproducir');
     proxy('.track-play-next', 'Reproducir a continuación');
-    proxy('.track-queue:not(.track-play-next):not(.track-add-playlist):not(.track-remove)', 'Añadir a la cola');
+    proxy('.track-queue:not(.track-play-next):not(.track-add-playlist):not(.track-remove):not(.track-download)',
+      'Añadir a la cola');
     proxy('.track-add-playlist', 'Añadir a una playlist');
     var favorite = row.querySelector('.track-favorite');
     if (favorite) {
       list.push({ label: favorite.getAttribute('aria-pressed') === 'true' ? 'Quitar de favoritos' :
         'Añadir a favoritos', run: function () { favorite.click(); } });
     }
+    proxy('.track-download');
     proxy('.track-remove', 'Quitar de la playlist');
     proxy('button.track-artist', 'Ir al artista: ' + (track.artist || ''));
     proxy('button.track-album', 'Ir al álbum: ' + (track.album || ''));
@@ -307,6 +309,8 @@
     var list = [];
     if (track.artistId) list.push({ label: 'Ir al artista', run: function () { byId('full-player-artist').click(); } });
     if (track.albumId) list.push({ label: 'Ir al álbum', run: function () { byId('full-player-album').click(); } });
+    var download = root.SonarisDownloadsMenu && root.SonarisDownloadsMenu(track);
+    if (download) list.push(download);
     list.push({ label: 'Temporizador de apagado', run: openTimer });
     list.push({ label: 'Compartir fragmento de letra', run: shareLyrics });
     actions(track.title || 'Canción', list);
@@ -404,6 +408,7 @@
   root.SonarisShell = {
     toast: toast,
     trackActions: trackActions,
+    actions: actions,
     openPlayer: openPlayer,
     closePlayer: closePlayer,
     openTimer: openTimer,
@@ -412,4 +417,5 @@
     connected: connected,
     disconnected: disconnected
   };
+  if (!libraryView.hidden) connected();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

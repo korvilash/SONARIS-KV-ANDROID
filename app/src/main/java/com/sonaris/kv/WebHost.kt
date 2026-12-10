@@ -126,14 +126,23 @@ class WebHost(private val app: SonarisApp) {
             val url = request.url
             if (url.scheme != "http" || url.host != HOST || url.port != PORT) return null
             val path = url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
+            // Carátulas descargadas, para verlas sin conexión.
+            if (path.startsWith(OFFLINE)) {
+                val file = app.downloads.file(path.removePrefix(OFFLINE))
+                    ?: return missing()
+                return WebResourceResponse("image/jpeg", null, file.inputStream())
+            }
             val type = TYPES[path.substringAfterLast('.', "")]
             return try {
                 if (type == null) throw IOException("Tipo no servido")
                 WebResourceResponse(type, "utf-8", app.assets.open(path))
             } catch (error: IOException) {
-                WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                missing()
             }
         }
+
+        private fun missing() =
+            WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
         // La app no navega fuera de sí misma: un enlace externo se abre en el navegador.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -162,6 +171,7 @@ class WebHost(private val app: SonarisApp) {
         const val HOST = "127.0.0.1"
         const val PORT = 38765
         const val ORIGIN = "http://$HOST:$PORT"
+        const val OFFLINE = "offline/"
         val TYPES = mapOf(
             "html" to "text/html", "js" to "text/javascript", "css" to "text/css",
             "json" to "application/json", "svg" to "image/svg+xml", "png" to "image/png",

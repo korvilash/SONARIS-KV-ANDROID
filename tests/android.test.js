@@ -259,3 +259,20 @@ test('a Ritmo guest speeds up natively a little, within limits, and a new song p
   assert.deepEqual(f.last('speed'), ['speed', 1]);
   assert.equal(f.audio.playbackRate, 1);
 });
+
+test('download notices from the native side reach whoever listens', () => {
+  const f = setup();
+  const seen = [];
+  f.context.SonarisAndroid.onDownload((event) => seen.push(event));
+  f.send({ type: 'download', state: 'done', name: 'u1-a-1', size: 10 });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].state, 'done');
+});
+
+test('every download method the page calls exists in the native bridge', () => {
+  const bridge = fs.readFileSync(require.resolve('../app/src/main/java/com/sonaris/kv/Bridge.kt'), 'utf8');
+  const page = fs.readFileSync(require.resolve('../web/js/downloads.js'), 'utf8');
+  const used = [...new Set([...page.matchAll(/bridge\.(\w+)\(/g)].map((match) => match[1]))];
+  assert.ok(used.includes('download') && used.includes('deleteDownloads'));
+  for (const name of used) assert.match(bridge, new RegExp('@JavascriptInterface\\s+fun ' + name + '\\('), name);
+});

@@ -100,6 +100,28 @@
       'Ahora no estás en Wi-Fi: solo tu servidor.'));
   }
 
+  function renderDownloads() {
+    var downloads = root.SonarisDownloads;
+    if (!downloads) return;
+    var state = root.SonarisQuality.getState();
+    var totals = downloads.totals();
+    var section = card('Descargas');
+    section.appendChild(node('p', 'settings-note', totals.songs + (totals.songs === 1 ? ' canción' : ' canciones') +
+      ' en este móvil · ' + root.SonarisDownloadsView.size(totals.size)));
+    choice(section, 'Calidad original', 'El archivo tal cual. Ocupa más.', state.downloadMode === 'max',
+      function () { change({ downloadMode: 'max' }); });
+    choice(section, 'AAC ' + state.bitrate + ' kbps', 'Ocupa mucho menos. Vale para lo que descargues a partir de ahora.',
+      state.downloadMode === 'aac', function () { change({ downloadMode: 'aac' }); });
+    var wifi = button(section, '', function () {
+      change({ downloadWifi: !state.downloadWifi });
+      downloads.applySettings();
+    }, 'settings-choice' + (state.downloadWifi ? ' is-active' : ''));
+    wifi.setAttribute('aria-pressed', String(state.downloadWifi));
+    wifi.appendChild(node('strong', '', 'Descargar solo con Wi-Fi: ' + (state.downloadWifi ? 'sí' : 'no')));
+    wifi.appendChild(node('small', '', 'Con datos móviles las descargas esperan.'));
+    button(section, 'Ver descargas', context.downloads);
+  }
+
   function paint() {
     if (!host || !host.classList.contains('is-settings')) return;
     var scroll = root.pageYOffset;
@@ -107,6 +129,7 @@
     renderQuality();
 
     renderLyrics();
+    renderDownloads();
 
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });

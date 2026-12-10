@@ -108,6 +108,105 @@
   });
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
+  // Sin llegar a Navidrome con una sesión guardada: solo se muestra lo descargado.
+  var offline = false;
+  var connecting = false;
+  var downloadsView = window.SonarisDownloads ? SonarisDownloadsView.create({
+    downloads: window.SonarisDownloads,
+    setCover: function (image, id, size) { setCover(image, id, size); },
+    setIcon: function (element, name, label) {
+      if (label) setIconText(element, name, label, 'button-icon');
+      else setIcon(element, name);
+    },
+    actions: function (heading, list) { window.SonarisShell.actions(heading, list); },
+    toast: function (text) { showToast(text); }
+  }) : null;
+
+  // El menú «⋯» del reproductor también ofrece descargar.
+  window.SonarisDownloadsMenu = function (track) {
+    return downloadsView ? downloadsView.menuItem(track) : null;
+  };
+
+  function showDownloads() {
+    downloadsView.render(items, {
+      offline: offline,
+      reconnect: reconnect,
+      open: function (key) { openDownload(key); }
+    });
+    setMessage('');
+  }
+
+  function openDownload(key, pushHistory) {
+    var group = downloadsView.group(key);
+    stopHomeFeatureRotation();
+    SonarisScrollMemory.leave();
+    if (!group) {
+      loadSection('downloads');
+      return;
+    }
+    if (pushHistory !== false) routeHistory.push(currentRoute);
+    currentRoute = { type: 'download', key: key };
+    navigationGeneration += 1;
+    showSectionFrame('downloads');
+    libraryHeading.hidden = false;
+    libraryHeading.classList.remove('is-section');
+    backButton.hidden = false;
+    items.classList.add('is-list');
+    title.textContent = group.name;
+    var tracks = group.tracks;
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'primary-button detail-action';
+    setIconText(play, 'play', 'Reproducir', 'button-icon');
+    play.addEventListener('click', function () { queueTracksOrSuggest(tracks, 0, false); });
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'detail-action detail-secondary';
+    setIconText(remove, 'trash', 'Quitar descarga', 'button-icon');
+    remove.addEventListener('click', function () {
+      window.SonarisShell.actions(group.name, [{ label: 'Quitar descarga', run: function () {
+        window.SonarisDownloads.removeGroup(key);
+        showToast('Descarga borrada');
+      } }]);
+    });
+    renderDetail(group.type === 'album' ? 'ÁLBUM' : group.type === 'playlist' ? 'PLAYLIST' : 'DESCARGAS',
+      group.coverArt || (tracks[0] && (tracks[0].coverArt || tracks[0].albumId)),
+      downloadsView.describe(group), [play, shufflePlayButton(tracks), remove]);
+    tracks.forEach(function (track, index) { trackRow(track, '', tracks, index, null, items); });
+    setMessage('');
+  }
+
+  // Lo descargado cambió: se repintan los botones y, si está a la vista, la pestaña.
+  var downloadsPaint = null;
+  var downloadsRemoved = false;
+  function handleDownloadsChange(change) {
+    downloadsRemoved = downloadsRemoved || Boolean(change.removed);
+    if (change.error) showToast('No se pudo descargar: ' + change.error);
+    if (downloadsPaint !== null) return;
+    downloadsPaint = window.setTimeout(function () {
+      var removed = downloadsRemoved;
+      downloadsPaint = null;
+      downloadsRemoved = false;
+      downloadsView.paint();
+      SonarisKVPlayer.refreshSources();
+      if (!api || activeSection !== 'downloads') return;
+      if (currentRoute.type === 'download') {
+        if (removed) {
+          var still = downloadsView.group(currentRoute.key);
+          if (still) openDownload(currentRoute.key, false);
+          else navigateBack();
+        }
+      } else showDownloads();
+    }, 200);
+  }
+  if (window.SonarisDownloads) window.SonarisDownloads.subscribe(handleDownloadsChange);
+
+  function reconnect() {
+    if (!offline || connecting) return;
+    isRestoringSession = true;
+    connectForm.requestSubmit();
+  }
+
   function pauseForStories() {
     if (SonarisKVPlayer.isPlaybackLocked()) return false;
     if (!SonarisKVPlayer.getPlaybackState().isPlaying) return null;
@@ -235,6 +334,8 @@
   function plural(count, one, many) {
     return count + ' ' + (Number(count) === 1 ? one : many);
   }
+
+  var playlistEditPending = false;
 
   function setMessage(text) {
     message.textContent = text || '';
@@ -400,6 +501,14 @@
     document.documentElement.classList.remove('is-restoring');
   }
   function enterConnectedLibrary(storageError) {
+    // Al reconectar se sigue donde se estaba.
+    var stay = offline;
+    offline = false;
+    document.body.classList.remove('is-offline');
+    if (window.SonarisDownloads) {
+      window.SonarisDownloads.open(api);
+      window.SonarisDownloads.flushScrobbles();
+    }
     finishRestoring();
     socialProfileSetup.hidden = true;
     connectForm.hidden = false;
@@ -415,9 +524,13 @@
       tab.classList.toggle('is-active', tab.dataset.section === 'home');
     });
     SonarisScrollMemory.open(api.serverUrl, api.username);
-    tabMemory.clear();
-    activeSection = 'home';
-    loadSection('home');
+    if (stay) {
+      loadSection(activeSection);
+    } else {
+      tabMemory.clear();
+      activeSection = 'home';
+      loadSection('home');
+    }
     SonarisQuality.refresh();
     SonarisKVPlayer.restore(SonarisPlaybackStore.read(api.serverUrl, api.username), api);
     if (window.SonarisShell) window.SonarisShell.connected();
@@ -987,12 +1100,21 @@
       setIcon(remove, 'remove');
       remove.setAttribute('aria-label', 'Quitar de la playlist: ' + (track.title || 'canción'));
       remove.addEventListener('click', function () {
+        // Hasta que la lista no se vuelve a cargar, las posiciones de las filas son las de antes.
+        if (playlistEditPending) {
+          setMessage('Espera: aún se está quitando la anterior.');
+          return;
+        }
+        playlistEditPending = true;
         api.updatePlaylist(playlist.id, { songIndexesToRemove: [index] })
-          .then(function () { openPlaylist(playlist.id); })
-          .catch(showError);
+          .then(function () { return openPlaylist(playlist.id, false); })
+          .catch(showError)
+          .then(function () { playlistEditPending = false; });
       });
       row.appendChild(remove);
     }
+
+    if (downloadsView) downloadsView.decorateRow(row, track);
 
     var more = document.createElement('button');
     more.type = 'button';
@@ -1191,6 +1313,12 @@
         remove.addEventListener('click', function () { deletePlaylist(playlist); });
         actions.push(rename, remove);
       }
+      if (downloadsView) {
+        window.SonarisDownloads.refresh('playlist', playlist.id, playlist.name, tracks);
+        actions.splice(2, 0, downloadsView.groupButton({ type: 'playlist', id: playlist.id,
+          name: playlist.name, subtitle: playlist.owner,
+          coverArt: playlist.coverArt }, tracks));
+      }
       renderDetail('PLAYLIST', playlist.coverArt || (tracks[0] && (tracks[0].coverArt || tracks[0].albumId)),
         (playlist.description || playlist.comment || '') + (playlist.description || playlist.comment ? ' · ' : '') +
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration), actions);
@@ -1210,9 +1338,15 @@
           openArtist({ id: album.artistId, name: album.artist });
         });
       }
+      var albumActions = [playAlbum, shufflePlayButton(tracks)];
+      if (downloadsView && album.id) {
+        window.SonarisDownloads.refresh('album', album.id, album.name, tracks);
+        albumActions.push(downloadsView.groupButton({ type: 'album', id: album.id, name: album.name,
+          subtitle: album.artist, coverArt: album.coverArt || album.id }, tracks));
+      }
       renderDetail('ÁLBUM', album.coverArt || album.id,
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration),
-        [playAlbum, shufflePlayButton(tracks)].concat(album.id ? [albumFavoriteButton(album)] : []),
+        albumActions.concat(album.id ? [albumFavoriteButton(album)] : []),
         albumArtist ? [albumArtist] : []);
     }
     setMessage(plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration));
@@ -1253,7 +1387,7 @@
     var generation = ++navigationGeneration;
     returnPlaylistId = openedFromList ? id : null;
     setMessage('Cargando canciones…');
-    api.getPlaylist(id).then(function (playlist) {
+    return api.getPlaylist(id).then(function (playlist) {
       if (generation !== navigationGeneration) return;
       showTracks(playlist, playlist);
       SonarisScrollMemory.enter('playlist:' + id);
@@ -3077,6 +3211,15 @@
       window.console.error('No se pudo cargar el contenido de Navidrome.', error);
     }
     setMessage('No se pudo cargar el contenido. Comprueba la conexión con Navidrome.');
+    if (downloadsView && !offline && activeSection !== 'downloads' &&
+        window.SonarisDownloads.totals().songs && !items.querySelector('.go-downloads')) {
+      var go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'downloads-action go-downloads';
+      go.textContent = 'Ver mis descargas';
+      go.addEventListener('click', function () { loadSection('downloads'); });
+      items.appendChild(go);
+    }
   }
 
   function showSectionFrame(section) {
@@ -3093,7 +3236,8 @@
     clearDetail();
     clearItems();
     items.classList.toggle('is-home', section === 'home');
-    items.classList.toggle('is-list', section === 'favorites' || section === 'playlists');
+    items.classList.toggle('is-list', section === 'favorites' || section === 'playlists' ||
+      section === 'downloads');
     items.classList.toggle('is-albums', section === 'albums');
     items.classList.toggle('is-artists', section === 'artists');
     items.classList.toggle('is-settings', section === 'settings');
@@ -3120,7 +3264,29 @@
     }
     showSectionFrame(section);
     var loader;
-    if (section === 'home') {
+    if (offline && section !== 'downloads' && section !== 'settings') {
+      libraryHeading.hidden = false;
+      libraryHeading.classList.remove('is-section');
+      title.textContent = 'Sin conexión';
+      setMessage('Esta sección necesita conexión con Navidrome.');
+      var retryButton = document.createElement('button');
+      retryButton.type = 'button';
+      retryButton.className = 'downloads-action';
+      retryButton.textContent = 'Reconectar';
+      retryButton.addEventListener('click', reconnect);
+      var goButton = document.createElement('button');
+      goButton.type = 'button';
+      goButton.className = 'downloads-action';
+      goButton.textContent = 'Ver mis descargas';
+      goButton.addEventListener('click', function () { loadSection('downloads'); });
+      items.appendChild(retryButton);
+      items.appendChild(goButton);
+      loader = Promise.resolve();
+    } else if (section === 'downloads') {
+      title.textContent = 'Descargas';
+      if (downloadsView) showDownloads();
+      loader = Promise.resolve();
+    } else if (section === 'home') {
       loader = loadHome(generation);
     } else if (section === 'albums') {
       title.textContent = 'Todos los álbumes';
@@ -3150,7 +3316,8 @@
       SonarisSettingsView.render(items, {
         username: api.username,
         serverUrl: api.serverUrl,
-        logout: function () { document.getElementById('disconnect-button').click(); }
+        logout: function () { document.getElementById('disconnect-button').click(); },
+        downloads: function () { loadSection('downloads'); }
       });
       setMessage('');
       loader = Promise.resolve();
@@ -3253,6 +3420,7 @@
     else if (route.type === 'playlist') openPlaylist(route.id, false);
     else if (route.type === 'search') search(route.query, false);
     else if (route.type === 'genre') openGenre(route.genre, false);
+    else if (route.type === 'download') openDownload(route.key, false);
   }
 
   // Barra inferior y «Más»: al volver a una pestaña reaparece lo que tenía abierto.
@@ -3498,10 +3666,19 @@
     }
     api = new SubsonicApi({ serverUrl: serverUrl, username: username, password: password, session: session });
     currentUserIsAdmin = false;
+    connecting = true;
     setStatus('Conectando…');
     connectForm.querySelector('button[type="submit"]').disabled = true;
     rememberSessionButton.disabled = true;
-    api.ping().then(function () {
+    var reached = api.ping();
+    // Con descargas guardadas no se hace esperar medio minuto a un servidor que no responde.
+    if (restoringSession && session && hasDownloads(api)) {
+      reached = SonarisAndroid.network() === 'none' ? Promise.reject(new Error('Sin red')) :
+        Promise.race([reached, new Promise(function (resolve, reject) {
+          window.setTimeout(function () { reject(new Error('El servidor no responde')); }, 8000);
+        })]);
+    }
+    reached.then(function () {
       var connectedApi = api;
       var listenReady = SonarisListen.setIdentity(serverUrl, username, function () {
         return connectedApi.sessionProof();
@@ -3590,6 +3767,18 @@
         enterConnectedLibrary(storageError);
       });
     }).catch(function (connectionError) {
+      // Un rechazo de Navidrome no es lo mismo que no llegar hasta él.
+      if (restoringSession && session && connectionError.subsonicCode === undefined &&
+          !connectionError.status && hasDownloads(api)) {
+        enterOffline();
+        return;
+      }
+      offline = false;
+      document.body.classList.remove('is-offline');
+      if (window.SonarisDownloads) window.SonarisDownloads.close();
+      libraryView.hidden = true;
+      connectView.hidden = false;
+      appShell.classList.add('is-connect-screen');
       finishRestoring();
       stopWelcomeGallery(true);
       if (social) {
@@ -3619,10 +3808,46 @@
       setStatus('Sin conexión');
       if (restoringSession) serverInput.focus();
     }).then(function () {
+      connecting = false;
       connectForm.querySelector('button[type="submit"]').disabled = false;
       rememberSessionButton.disabled = false;
     });
   });
+
+  function hasDownloads(target) {
+    var downloads = window.SonarisDownloads;
+    if (!downloads) return false;
+    downloads.open(target);
+    return downloads.totals().songs > 0;
+  }
+
+  function enterOffline() {
+    var connected = api;
+    var already = offline;
+    offline = true;
+    ritmo = null;
+    social = null;
+    document.body.classList.add('is-offline');
+    finishRestoring();
+    stopWelcomeGallery(true);
+    connectView.hidden = true;
+    libraryView.hidden = false;
+    appShell.classList.remove('is-connect-screen');
+    setStatus('Sin conexión · Descargas');
+    // Las escuchas quedan en cola y se envían al volver.
+    SonarisListen.setIdentity(connected.serverUrl, connected.username, function () {
+      return connected.sessionProof();
+    });
+    SonarisScrollMemory.open(connected.serverUrl, connected.username);
+    document.querySelectorAll('.tab').forEach(function (tab) {
+      tab.classList.toggle('is-active', tab.dataset.section === 'downloads');
+    });
+    SonarisKVPlayer.restore(SonarisPlaybackStore.read(connected.serverUrl, connected.username), connected);
+    // Sin red se llega aquí antes de que cargue shell.js: él mira entonces si ya hay biblioteca.
+    if (window.SonarisShell) window.SonarisShell.connected();
+    if (!already) loadSection('downloads');
+    else if (activeSection === 'downloads') loadSection('downloads');
+  }
 
   socialProfileForm.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -3668,7 +3893,15 @@
     serverInput.focus();
   });
 
+  if (window.SonarisAndroid && window.SonarisAndroid.onNetwork) {
+    window.SonarisAndroid.onNetwork(function (network) {
+      if (network === 'none') return;
+      if (offline) window.setTimeout(reconnect, 1500);
+      else if (api && window.SonarisDownloads) window.SonarisDownloads.flushScrobbles();
+    });
+  }
   document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && offline) reconnect();
     if (document.hidden || !social) return;
     social.publishPresence().catch(function (error) {
       showError(error);
@@ -3807,6 +4040,9 @@
     updateSocialBadge();
     ritmoTrackCache = Object.create(null);
     SonarisKVPlayer.stop();
+    offline = false;
+    document.body.classList.remove('is-offline');
+    if (window.SonarisDownloads) window.SonarisDownloads.close();
     if (SonarisKVPlayer.sleepTimer) SonarisKVPlayer.sleepTimer.cancel();
     if (window.SonarisShell) window.SonarisShell.disconnected();
     SonarisListen.setIdentity(null, null);

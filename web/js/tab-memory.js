@@ -2,8 +2,8 @@
   'use strict';
 
   // Cada pestaña conserva lo que tenía abierto (lista, álbum, artista…) y su
-  // camino de «Atrás». Listas, Álbumes y Artistas son la misma pestaña: Biblioteca.
-  var LIBRARY = ['playlists', 'albums', 'artists'];
+  // camino de «Atrás». Listas, Álbumes, Artistas y Descargas son la misma pestaña: Biblioteca.
+  var LIBRARY = ['playlists', 'albums', 'artists', 'downloads'];
 
   function group(section) {
     return LIBRARY.indexOf(section) >= 0 ? 'library' : section;

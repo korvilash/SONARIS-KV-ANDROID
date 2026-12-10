@@ -37,7 +37,19 @@ escritorio.
 - [ ] **Sin probar en emulador ni en móvil**: reproducir desde el archivo descargado, cortar la red con la
   pantalla apagada y adelantar dentro de una transcodificación precargada.
 
+## Descargas (1.6.0)
+
+Emulador Android 16, contra el Navidrome simulado:
+
+- Álbum, playlist, canción suelta y pistas de 15 minutos; calidad original, AAC y `.wv` convertido.
+- Borrar por álbum, canción, «Borrar todo» y mientras suena.
+- Datos móviles con «solo Wi-Fi», cancelar desde el aviso, cerrar la app a medias, pantalla apagada, caída
+  del servidor, cerrar sesión y volver a entrar.
+- Sin red: abrir la app, reproducir con la pantalla apagada y enviar las escuchas al reconectar.
+
 ## Pendiente: solo se puede comprobar en tu móvil
+
+- [ ] Descargas: un álbum grande real, ahorro de batería del fabricante y poco espacio libre.
 
 - [ ] Contra tu Navidrome real, con tus formatos (en especial ALAC y audio de alta resolución).
 - [ ] Transcodificación AAC de tu Navidrome.
@@ -48,7 +60,12 @@ escritorio.
 
 ## Límites conocidos
 
-- No hay descargas para escuchar sin conexión.
+- Sin conexión solo hay Descargas: Inicio, Descubrir, Buscar y la biblioteca del servidor no se consultan.
+- Las letras sin conexión solo salen si ya se habían visto.
+- Una descarga a medias vuelve a empezar desde cero para esa canción.
+- Con la app cerrada del todo las descargas se paran y siguen al abrirla.
+- Una canción que Navidrome no puede entregar detiene la cola con un aviso; no salta a la siguiente.
+- Durante una llamada el audio se pausa, pero el botón de la app sigue marcando «reproduciendo».
 - Si Android cierra la app, la cola vuelve en pausa y los botones de los auriculares no responden hasta
   tocar reproducir en la app.
 - No hay aviso de versión nueva dentro de la app.

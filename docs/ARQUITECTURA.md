@@ -30,6 +30,16 @@ web/ (HTML, CSS, JavaScript)          app/ (Kotlin)
 - El WebView pertenece a la aplicación, no a la actividad: sigue vivo al cerrar la pantalla de la app
   mientras suena música.
 
+## Descargas
+
+- `js/downloads.js` decide qué se guarda y lleva, por cuenta, la lista de canciones, álbumes y playlists en
+  `localStorage`. `js/downloads-view.js` pinta los botones y la sección.
+- `Downloads.kt` baja los archivos de uno en uno a `filesDir/downloads`, con reintentos, bajo el servicio en
+  primer plano `DownloadService` (`dataSync`). No guarda direcciones, que llevan credenciales: tras cerrarse
+  la app, la página vuelve a pedir lo que falta.
+- Al reproducir, la fuente local va antes que las del servidor; si falla, se pasa al servidor.
+- Las carátulas se sirven en `/offline/<nombre>`.
+
 ## Enviar a la tele
 
 `js/android.js` reparte las órdenes de audio a ExoPlayer o a la tele; `player.js` no distingue una de otra,

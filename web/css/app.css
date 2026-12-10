@@ -18,6 +18,7 @@
 :root[data-section="albums"] { --tone: 240, 118, 146; }
 :root[data-section="artists"] { --tone: 165, 148, 255; }
 :root[data-section="playlists"] { --tone: 88, 205, 172; }
+:root[data-section="downloads"] { --tone: 88, 205, 172; }
 :root[data-section="discover"] { --tone: 96, 178, 248; }
 :root[data-section="ritmo"] { --tone: 255, 126, 92; }
 :root[data-section="social"] { --tone: 116, 214, 144; }
@@ -118,10 +119,12 @@ body::before {
 .library-segments .tab { flex: 1; min-height: 38px; padding: .3rem; border-radius: 99px; }
 :root[data-section="playlists"] .library-segments,
 :root[data-section="albums"] .library-segments,
-:root[data-section="artists"] .library-segments { display: flex; }
+:root[data-section="artists"] .library-segments,
+:root[data-section="downloads"] .library-segments { display: flex; }
 :root[data-section="playlists"] .library-segments [data-section="playlists"],
 :root[data-section="albums"] .library-segments [data-section="albums"],
-:root[data-section="artists"] .library-segments [data-section="artists"] { color: #111; background: var(--accent); }
+:root[data-section="artists"] .library-segments [data-section="artists"],
+:root[data-section="downloads"] .library-segments [data-section="downloads"] { color: #111; background: var(--accent); }
 .search-form { display: none; gap: .5rem; padding: .5rem 0; }
 .search-form button { flex: 0 0 auto; }
 :root[data-section="search"] .search-form { display: flex; }
@@ -333,6 +336,7 @@ body.keyboard .dock { display: none; }
 :root[data-section="playlists"] .bottom-nav [data-nav="library"],
 :root[data-section="albums"] .bottom-nav [data-nav="library"],
 :root[data-section="artists"] .bottom-nav [data-nav="library"],
+:root[data-section="downloads"] .bottom-nav [data-nav="library"],
 :root[data-section="social"] .bottom-nav [data-nav="more"],
 :root[data-section="ritmo"] .bottom-nav [data-nav="more"],
 :root[data-section="listen"] .bottom-nav [data-nav="more"],
@@ -511,3 +515,24 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 .track-row.is-playing .track-title-link { color: var(--accent); font-weight: 800; }
 /* No hay hueco para el indicador: las barras se ponen sobre la portada. */
 .track-row.is-playing .playing-indicator { position: absolute; top: 50%; left: 10px; z-index: 1; display: flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(0, 0, 0, .55); transform: translateY(-50%); pointer-events: none; }
+
+/* ---- Descargas ---- */
+.library-segments .tab { font-size: .85rem; }
+.track-row .track-download { display: none; }
+.track-row.is-downloaded .track-artist::before { content: "↓ "; color: var(--accent); font-weight: 800; }
+.track-row.is-downloading .track-artist::before { content: "… "; color: var(--accent); }
+.download-group.is-active { color: var(--accent); }
+.downloads { display: flex; flex-direction: column; gap: .6rem; }
+.downloads-summary, .downloads-empty { color: var(--muted); font-size: .85rem; }
+.downloads-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.downloads-action { min-height: 40px; padding: .4rem .9rem; border-radius: 99px; }
+.downloads-action.is-danger { color: #ff8f8f; }
+.downloads-offline { display: flex; align-items: center; gap: .8rem; padding: .8rem; border: 1px solid var(--line); border-radius: 14px; }
+.downloads-offline p { flex: 1; font-size: .85rem; }
+.download-row { display: flex; align-items: center; gap: .3rem; }
+.download-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding: .3rem 0; background: transparent; text-align: left; }
+.download-cover { width: 54px; height: 54px; flex: 0 0 auto; border-radius: 8px; object-fit: cover; }
+.download-copy { display: flex; min-width: 0; flex-direction: column; }
+.download-copy strong, .download-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-copy small { color: var(--muted); font-size: .75rem; }
+.download-remove { width: 44px; flex: 0 0 auto; padding: 0; background: transparent; }

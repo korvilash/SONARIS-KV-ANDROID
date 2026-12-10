@@ -12,4 +12,5 @@ import androidx.media3.common.util.UnstableApi
 class SonarisApp : Application() {
     val playback by lazy { Playback(this) }
     val web by lazy { WebHost(this) }
+    val downloads by lazy { Downloads(this) }
 }

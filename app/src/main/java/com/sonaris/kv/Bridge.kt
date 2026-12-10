@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.util.Base64
@@ -52,6 +54,49 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
 
     @JavascriptInterface
     fun holdPreload(milliseconds: Int) = onMain { app.playback.holdPreload(milliseconds.toLong()) }
+
+    /** Descargas: { wifiOnly, items: [{ name, url, title }] }. */
+    @JavascriptInterface
+    fun download(json: String) = onMain {
+        val request = JSONObject(json)
+        val items = request.getJSONArray("items")
+        if (items.length() > 0) askNotifications()
+        app.downloads.add(
+            (0 until items.length()).map { items.getJSONObject(it) }
+                .map { Downloads.Item(it.getString("name"), it.getString("url"), it.optString("title")) },
+            request.optBoolean("wifiOnly", true),
+        )
+    }
+
+    @JavascriptInterface
+    fun cancelDownloads(json: String) = onMain { app.downloads.cancel(names(json)) }
+
+    @JavascriptInterface
+    fun deleteDownloads(json: String) = onMain { app.downloads.delete(names(json)) }
+
+    /** { nombre: bytes } de lo descargado. */
+    @JavascriptInterface
+    fun downloadedFiles(): String = app.downloads.list()
+
+    /** Dirección file:// de la carpeta de descargas, para el reproductor. */
+    @JavascriptInterface
+    fun downloadFolder(): String = "file://" + Uri.encode(app.downloads.folder.absolutePath, "/") + "/"
+
+    private fun names(json: String): List<String> {
+        val list = JSONArray(json)
+        return (0 until list.length()).map { list.getString(it) }
+    }
+
+    private var askedNotifications = false
+
+    // Sin el permiso las descargas funcionan igual, pero no se ve su aviso.
+    private fun askNotifications() {
+        val activity = web.activity ?: return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (askedNotifications || activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        askedNotifications = true
+        activity.requestPermissions(arrayOf(permission), 1)
+    }
 
     @JavascriptInterface
     fun play() = onMain { app.playback.play() }

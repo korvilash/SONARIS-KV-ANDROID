@@ -8,7 +8,8 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, preload: true, lyricsWifi: false };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, preload: true, lyricsWifi: false,
+    downloadMode: 'max', downloadWifi: true };
   // Formatos que ExoPlayer reproduce sin convertir. Un ALAC dentro de .m4a depende
   // del teléfono: si no puede, se pasa a la siguiente fuente (FLAC sin pérdida).
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'webm', 'mka'];
@@ -39,7 +40,9 @@
       bitrate: BITRATES.indexOf(saved.bitrate) >= 0 ? saved.bitrate : DEFAULTS.bitrate,
       protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
       preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload),
-      lyricsWifi: Boolean(saved.lyricsWifi)
+      lyricsWifi: Boolean(saved.lyricsWifi),
+      downloadMode: saved.downloadMode === 'aac' ? 'aac' : DEFAULTS.downloadMode,
+      downloadWifi: saved.downloadWifi === undefined ? DEFAULTS.downloadWifi : Boolean(saved.downloadWifi)
     };
   }
 
@@ -94,12 +97,17 @@
   }
 
   // Fuentes a probar, en orden: si el reproductor rechaza una, se pasa a la siguiente.
-  function sources(track, canPlayType, quality) {
+  function sources(track, canPlayType, quality, remoteOnly) {
+    // Lo descargado suena desde el móvil; el servidor queda de reserva.
+    var local = !remoteOnly && output !== 'tele' && root.SonarisDownloads && root.SonarisDownloads.local &&
+      root.SonarisDownloads.local(track);
+    if (local) return [local].concat(sources(track, canPlayType, quality, true));
     quality = quality || effective();
     var suffix = String((track && track.suffix) || '').toLowerCase();
     var bitrate = settings.bitrate;
     var list = [];
-    if (output === 'tele') {
+    // Una descarga se hace para el móvil aunque la música esté sonando en la tele.
+    if (output === 'tele' && !remoteOnly) {
       // Tizen no reproduce bien el FLAC directo (igual que su app): va en MP3.
       if (TV_NATIVE.indexOf(suffix) >= 0) list.push(raw(describeOriginal(track)));
       list.push(transcode('mp3', 320), transcode('aac', 256));
@@ -161,6 +169,8 @@
     }
     if (changes.preload !== undefined) settings.preload = Boolean(changes.preload);
     if (changes.lyricsWifi !== undefined) settings.lyricsWifi = Boolean(changes.lyricsWifi);
+    if (changes.downloadMode === 'max' || changes.downloadMode === 'aac') settings.downloadMode = changes.downloadMode;
+    if (changes.downloadWifi !== undefined) settings.downloadWifi = Boolean(changes.downloadWifi);
     save();
     emit();
     return refresh();
@@ -178,6 +188,8 @@
       protect: settings.protect,
       preload: settings.preload,
       lyricsWifi: settings.lyricsWifi,
+      downloadMode: settings.downloadMode,
+      downloadWifi: settings.downloadWifi,
       network: network,
       degraded: degraded,
       effective: effective()
@@ -191,6 +203,7 @@
     effective: effective,
     sources: sources,
     setOutput: function (value) { output = value || ''; },
+    getOutput: function () { return output; },
     update: update,
     refresh: refresh,
     reportStall: reportStall,

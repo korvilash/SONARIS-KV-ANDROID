@@ -370,12 +370,20 @@
     var generation = playbackGeneration;
     scrobblePending = true;
     nextScrobbleAttempt = Date.now() + 30000;
-    currentApi.scrobble(trackId, trackStartedAt || Date.now(), true).then(function () {
+    var startedAt = trackStartedAt || Date.now();
+    currentApi.scrobble(trackId, startedAt, true).then(function () {
       if (generation !== playbackGeneration) return;
       scrobbled = true;
       setMessage('Escucha registrada en Navidrome');
     }).catch(function (error) {
       if (generation !== playbackGeneration) return;
+      // Sin conexión con una canción descargada: se guarda y se envía al volver.
+      if (playingDownload() && error.subsonicCode === undefined && !error.status) {
+        root.SonarisDownloads.keepScrobble(trackId, startedAt);
+        scrobbled = true;
+        setMessage('Sin conexión: la escucha se registrará después');
+        return;
+      }
       setMessage('No se pudo registrar la escucha: ' + error.message);
     }).then(function () {
       if (generation === playbackGeneration) scrobblePending = false;
@@ -481,9 +489,26 @@
     nowPlayingSent = true;
     var generation = playbackGeneration;
     currentApi.scrobble(currentTrack.id, trackStartedAt || Date.now(), false).catch(function (error) {
-      if (generation !== playbackGeneration) return;
+      if (generation !== playbackGeneration || playingDownload()) return;
       setMessage('Navidrome no pudo actualizar la reproducción: ' + error.message);
     });
+  }
+
+  function playingDownload() {
+    var source = currentSource();
+    return Boolean(source && source.url && root.SonarisDownloads);
+  }
+
+  // Se descargó o se borró algo: lo que aún no ha empezado usa la fuente nueva.
+  function refreshSources() {
+    if (!currentApi) return;
+    if (currentTrack && !loaded) {
+      sourceList = Quality.sources(currentTrack, canPlayType);
+      sourceIndex = 0;
+      showSourceLabel();
+    }
+    if (prepared) syncNext();
+    syncPreload();
   }
 
   function showPlaybackError(error) {
@@ -499,6 +524,8 @@
   }
 
   function streamAddress(trackId, source, offset) {
+    // Una canción descargada es un archivo del móvil.
+    if (source.url) return source.url;
     var params = {};
     Object.keys(source.params).forEach(function (key) { params[key] = source.params[key]; });
     if (offset > 0) params.timeOffset = offset;
@@ -744,6 +771,7 @@
       var track = queue[index];
       if (!track || !track.id || track === currentTrack) continue;
       var source = Quality.sources(track, canPlayType)[0];
+      if (source.url) continue;
       items.push({ key: mediaKey(track, source, 0), url: streamAddress(track.id, source, 0) });
     }
     audio.prefetch(items);
@@ -953,6 +981,10 @@
       nextIndex = queueIndex + 1;
     } else if (repeat === 'all') {
       nextIndex = 0;
+    } else if (manual && wantsPlaying) {
+      // La última sigue sonando: no se puede dar por terminada.
+      setMessage('No hay más canciones en la cola');
+      return;
     } else {
       setPlayButton(false);
       setMessage('Reproducción finalizada');
@@ -1080,7 +1112,9 @@
         return;
       }
       queueIndex = Math.min(index, queue.length - 1);
-      startTrack(queue[queueIndex]);
+      // En pausa se prepara la siguiente sin ponerse a sonar.
+      if (wantsPlaying) startTrack(queue[queueIndex]);
+      else cue(queueIndex);
     }
     notifyQueue();
   }
@@ -1658,6 +1692,7 @@
     sleepTimer: sleepTimer,
     applyQuality: applyQuality,
     qualityPending: qualityPending,
+    refreshSources: refreshSources,
     scrollToLyric: scrollToLyric,
     restore: restore,
     jumpTo: jumpTo,

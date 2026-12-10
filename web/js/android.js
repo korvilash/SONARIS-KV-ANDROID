@@ -316,6 +316,7 @@
   if (root.SonarisBridge) {
     var bridge = root.SonarisBridge;
     var networkListeners = [];
+    var downloadListeners = [];
     // La salida puede ser ExoPlayer (el puente) o una tele (tv-link.js).
     var router = createRouter(bridge);
     var audio = createAudio(router, function () {
@@ -338,6 +339,7 @@
     api.network = function () { return bridge.network(); };
     api.onNetwork = function (listener) { networkListeners.push(listener); };
     api.version = function () { return bridge.version(); };
+    api.onDownload = function (listener) { downloadListeners.push(listener); };
     // Imágenes PNG en base64: el menú de compartir de Android o la galería.
     api.shareImage = function (data, name) { bridge.shareImage(data, name); };
     api.saveImage = function (data, name) { return Boolean(bridge.saveImage(data, name)); };
@@ -352,6 +354,8 @@
       if (event.type === 'tvs') {
         if (tvSearch) tvSearch(event);
         tvSearch = null;
+      } else if (event.type === 'download') {
+        downloadListeners.forEach(function (listener) { listener(event); });
       } else if (event.type === 'command') {
         if (root.SonarisMediaSession) root.SonarisMediaSession.command(event.name, event.value);
       } else if (event.type === 'network') {

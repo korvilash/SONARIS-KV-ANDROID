@@ -27,6 +27,21 @@ Las versiones nuevas se instalan encima, sin perder la sesión.
 - Sesión cifrada con el almacén de claves de Android.
 - Gesto «atrás» de Android y compartir las imágenes del Wrapped.
 
+## Descargas para escuchar sin conexión
+
+- **Descargar**: botón «Descargar» en cada álbum y playlist; para una canción suelta, menú **⋯** (o el del
+  reproductor). Lo descargado lleva una flecha ↓ junto al título.
+- **Ver y borrar**: **Biblioteca → Descargas**. La papelera quita un álbum o playlist, «Borrar todo» lo
+  vacía, y en la propia ficha el botón pasa a quitar la descarga.
+- Siguen en segundo plano, con un aviso que permite cancelarlas. Por defecto solo con Wi-Fi. En
+  **Ajustes → Descargas** se elige entre calidad original o AAC 256 kbps.
+- Una playlist descargada se pone al día al abrirla con conexión.
+- Sin conexión, la app abre en Descargas y lo escuchado se apunta en Navidrome al volver la red. Hace falta
+  haber iniciado sesión con «Mantener la sesión en este móvil».
+- Cada cuenta tiene sus descargas, y se conservan al cerrar sesión. Desinstalar la app las borra.
+
+Solo se ha probado en emulador.
+
 ## Escuchar en la tele
 
 Con una tele Samsung y [Sonaris-KV para Tizen](https://github.com/korvilash/SONARIS-KV-TIZEN) 0.1.65 o
