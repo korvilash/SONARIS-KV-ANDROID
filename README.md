@@ -25,6 +25,7 @@ Las versiones nuevas se instalan encima, sin perder la sesión.
 - Pausa en las llamadas y al desconectar los auriculares.
 - Calidad automática real: original con Wi-Fi, AAC con datos móviles.
 - Sesión cifrada con el almacén de claves de Android.
+- La cola se ordena manteniendo pulsada la carátula o el nombre de una canción.
 - Gesto «atrás» de Android y compartir las imágenes del Wrapped.
 
 ## Descargas para escuchar sin conexión

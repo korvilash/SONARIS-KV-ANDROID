@@ -536,3 +536,9 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 .download-copy strong, .download-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .download-copy small { color: var(--muted); font-size: .75rem; }
 .download-remove { width: 44px; flex: 0 0 auto; padding: 0; background: transparent; }
+
+/* Cola: mantener pulsada la carátula o el nombre para moverla. */
+.queue-row .queue-track-cover, .queue-row .queue-track-info { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.queue-row.is-current .queue-track-cover, .queue-row.is-current .queue-track-info { cursor: default; }
+.queue-row.is-dragging { opacity: .85; outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+.queue-row.is-dragging .queue-track-cover, .queue-row.is-dragging .queue-track-info { cursor: grabbing; }
