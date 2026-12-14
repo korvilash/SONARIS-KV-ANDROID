@@ -121,9 +121,9 @@ test('changing what comes next replaces the queued song', () => {
   const f = setup();
   f.player.playQueue(f.tracks, f.api, 0);
   f.state(f.current(), 175);
-  f.player.removeFromQueue(1);
+  f.player.removeFromQueue(0);
   assert.equal(f.last('setNext')[1].title, 'THREE');
-  f.player.removeFromQueue(1);
+  f.player.removeFromQueue(0);
   assert.equal(f.last('setNext')[1], '');
   f.player.cycleRepeat();
   assert.equal(f.last('setNext')[1].title, 'ONE');
