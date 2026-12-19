@@ -1,0 +1,131 @@
+name: APK de Sonaris
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Firmar y publicar el borrador de esta versión
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'korvilash/SONARIS-KV-ANDROID'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.apk.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: node --test
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - run: ./gradlew --no-daemon lintDebug assembleRelease
+      - name: Comprobar la APK generada
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd app/build/outputs/apk/release
+          version=$(jq -er '.elements[0].versionName' output-metadata.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(jq -r '.applicationId' output-metadata.json)" = com.sonaris.kv
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c 4 app-release-unsigned.apk
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.publish
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # No se descarga el repositorio ni se ejecutan scripts de la app con la clave.
+  sign:
+    needs: build
+    if: inputs.publish
+    environment: android-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+      - run: sdkmanager 'build-tools;37.0.0'
+      - name: Firmar y comprobar el certificado de Sonaris KV 1.8.3
+        shell: bash
+        env:
+          STORE: ${{ secrets.SONARIS_P12_BASE64 }}
+          PASSWORD: ${{ secrets.SONARIS_P12_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$STORE" && test -n "$PASSWORD" || { echo 'Falta configurar la firma'; exit 1; }
+          key=$(mktemp "$RUNNER_TEMP/sonaris.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$key"
+          unset STORE
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          apk="Sonaris-KV-$VERSION.apk"
+          "$signer" sign --ks "$key" --ks-type PKCS12 --ks-key-alias sonaris \
+            --ks-pass env:PASSWORD --key-pass env:PASSWORD --v4-signing-enabled false \
+            --out "$apk" app-release-unsigned.apk
+          unset PASSWORD
+          "$signer" verify --print-certs "$apk" > cert.txt
+          digest=$(awk '/certificate SHA-256 digest:/ {print $NF}' cert.txt | sort -u)
+          test "$digest" = a4552a3730052ff201f62453146050155d223381b45670aa4d7ba36c1d9098d4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed
+          path: Sonaris-KV-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed
+      - name: Publicar solo el borrador de esta compilación
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          tag="v$VERSION"
+          apk="Sonaris-KV-$VERSION.apk"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          id=$(gh api "$repo/releases?per_page=100" | jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" '
+            [.[] | select(.draft and (.prerelease | not) and .tag_name == $tag and
+              .target_commitish == $sha and (.assets | length) == 0 and (.body | length) > 0)]
+            | if length == 1 then .[0].id else error("Falta un borrador vacío para el commit y versión actuales") end')
+          test "$(gh api "$repo/git/matching-refs/tags/$tag" | jq --arg ref "refs/tags/$tag" '[.[] | select(.ref==$ref)] | length')" = 0
+          upload=$(gh api "$repo/releases/$id" --jq '.upload_url | split("{")[0]')
+          gh api -X POST "$upload?name=$apk" -H 'Content-Type: application/vnd.android.package-archive' --input "$apk" > asset.json
+          test "$(jq -r .digest asset.json)" = "sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
+          gh api "$repo/releases/$id" | jq -e --arg sha "$GITHUB_SHA" --arg tag "$tag" --arg name "$apk" '
+            .draft and .target_commitish==$sha and .tag_name==$tag and (.assets | length)==1 and .assets[0].name==$name'
+          gh api -X PATCH "$repo/releases/$id" -F draft=false --jq .html_url

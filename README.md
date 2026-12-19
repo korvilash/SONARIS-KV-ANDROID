@@ -98,3 +98,18 @@ En el reproductor, menú «⋯» › «Compartir fragmento de letra»: se eligen
 una tarjeta con la portada, la canción y el artista, en cuatro estilos y tres formatos (historia 9:16,
 publicación 4:5 y cuadrada). Usa la letra que ya está cargada en el reproductor.
 «Compartir» abre el menú de Android y «Guardar imagen» la deja en Imágenes › Sonaris KV.
+
+### Publicar desde GitHub Actions
+
+El flujo «APK de Sonaris» se ejecuta manualmente en `main`. Por defecto solo ejecuta
+las pruebas, lint y la compilación. Para publicar, prepara un borrador con el tag
+`vX.Y.Z`, título, notas y el SHA completo de la punta de `main` como destino, sin
+adjuntos ni tag creado. Ejecuta `gh workflow run android-release.yml --ref main -f publish=true`.
+Si falla la subida, revisa el borrador antes de repetir. No se reemplazan adjuntos.
+
+La firma se hace en un trabajo separado, sin checkout, en el entorno
+`android-release` restringido a la rama `main`. Sus secretos son
+`SONARIS_P12_BASE64` (PKCS12 con el alias sonaris) y `SONARIS_P12_PASSWORD`
+(contraseña de esa copia). El certificado debe coincidir con la APK 1.8.3.
+Conserva la clave original fuera de GitHub. Limita la escritura en main y revisa
+los cambios en los flujos antes de integrarlos, pues podrían acceder a la firma.
