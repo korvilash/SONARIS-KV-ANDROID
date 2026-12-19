@@ -82,6 +82,9 @@
         'Añadir a favoritos', run: function () { favorite.click(); } });
     }
     proxy('.track-download');
+    if (root.SonarisCode && root.SonarisCode.valid('s', track)) {
+      list.push({ label: 'Código Sonaris', run: function () { root.SonarisCode.show('s', track); } });
+    }
     proxy('.track-remove', 'Quitar de la playlist');
     proxy('button.track-artist', 'Ir al artista: ' + (track.artist || ''));
     proxy('button.track-album', 'Ir al álbum: ' + (track.album || ''));
@@ -179,6 +182,7 @@
     return document.querySelector(selector + ':not([hidden])');
   }
   function currentLayer() {
+    if (root.SonarisCode && root.SonarisCode.isOpen()) return root.SonarisCode.close;
     if (document.querySelector('.wx')) {
       return function () {
         root.dispatchEvent(new root.KeyboardEvent('keydown', { key: 'Escape' }));

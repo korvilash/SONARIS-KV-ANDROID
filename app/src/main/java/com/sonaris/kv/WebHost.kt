@@ -1,9 +1,11 @@
 package com.sonaris.kv
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -12,7 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -46,6 +50,59 @@ class WebHost(private val app: SonarisApp) {
             field = value
             activity?.updateBack()
         }
+
+    private var pendingCamera: PermissionRequest? = null
+
+    fun cancelCamera(owner: MainActivity) {
+        if (activity !== owner) return
+        pendingCamera?.deny()
+        pendingCamera = null
+        view?.evaluateJavascript(
+            "if(document.querySelector('#code-layer video')) window.SonarisCode.close()", null
+        )
+    }
+
+    fun cameraResult(owner: MainActivity) {
+        val pending = pendingCamera ?: return
+        if (activity !== owner) return
+        checkScanner(owner, pending, false)
+    }
+
+    private fun checkScanner(owner: MainActivity, request: PermissionRequest, ask: Boolean) {
+        val current = view ?: return
+        current.evaluateJavascript("!!document.querySelector('#code-layer video[data-camera]')") { open ->
+            if (pendingCamera !== request) return@evaluateJavascript
+            val allowed = open == "true" && activity === owner && current === view &&
+                !owner.isFinishing && !owner.isDestroyed && current.url == "$ORIGIN/index.html"
+            val granted = owner.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (allowed && ask && !granted) {
+                owner.requestPermissions(arrayOf(Manifest.permission.CAMERA), MainActivity.CAMERA_REQUEST)
+            } else {
+                pendingCamera = null
+                if (allowed && granted) request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                else request.deny()
+            }
+        }
+    }
+
+    private inner class CameraClient(private val web: WebView) : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val owner = activity
+            if (owner == null || web !== view || pendingCamera != null ||
+                request.origin.toString().removeSuffix("/") != ORIGIN ||
+                request.resources.singleOrNull() != PermissionRequest.RESOURCE_VIDEO_CAPTURE
+            ) {
+                request.deny()
+                return
+            }
+            pendingCamera = request
+            checkScanner(owner, request, true)
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingCamera === request) pendingCamera = null
+        }
+    }
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
 
@@ -82,6 +139,7 @@ class WebHost(private val app: SonarisApp) {
 
     fun detach(owner: MainActivity) {
         if (activity !== owner) return
+        cancelCamera(owner)
         (view?.parent as? ViewGroup)?.removeView(view)
         activity = null
         context.baseContext = app
@@ -115,6 +173,7 @@ class WebHost(private val app: SonarisApp) {
             allowContentAccess = false
         }
         web.addJavascriptInterface(Bridge(app, this, main), "SonarisBridge")
+        web.webChromeClient = CameraClient(web)
         web.webViewClient = Client()
         web.loadUrl("$ORIGIN/index.html")
         view = web
@@ -159,6 +218,7 @@ class WebHost(private val app: SonarisApp) {
             app.playback.unload()
             val container = view.parent as? ViewGroup
             container?.removeView(view)
+            pendingCamera = null
             view.destroy()
             this@WebHost.view = null
             val owner = activity

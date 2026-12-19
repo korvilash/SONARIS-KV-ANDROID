@@ -53,6 +53,22 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == CAMERA_REQUEST) web.cameraResult(this)
+    }
+
+    override fun onStop() {
+        web.cancelCamera(this)
+        super.onStop()
+    }
+
+    companion object {
+        const val CAMERA_REQUEST = 2
+    }
+
     override fun onDestroy() {
         web.detach(this)
         super.onDestroy()

@@ -60,6 +60,14 @@
   var routeHistory = [];
   var tabMemory = SonarisTabMemory.create();
   var navigationGeneration = 0;
+  var codes = window.SonarisCode;
+  if (codes) codes.init({
+    mode: 'mobile',
+    api: function () { return api; },
+    route: function () { return navigationGeneration; },
+    album: openAlbum, artist: openArtist, playlist: openPlaylist
+  });
+
   var lastNonOverlayFocus = null;
   var localWelcomeGalleryItems = [];
   var welcomeGalleryItems = [];
@@ -1312,6 +1320,7 @@
           name: playlist.name, subtitle: playlist.owner,
           coverArt: playlist.coverArt }, tracks));
       }
+      if (codes) codes.add(actions, 'p', playlist);
       renderDetail('PLAYLIST', playlist.coverArt || (tracks[0] && (tracks[0].coverArt || tracks[0].albumId)),
         (playlist.description || playlist.comment || '') + (playlist.description || playlist.comment ? ' · ' : '') +
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration), actions);
@@ -1341,6 +1350,7 @@
         plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration),
         albumActions.concat(album.id ? [albumFavoriteButton(album)] : []),
         albumArtist ? [albumArtist] : []);
+      if (codes) codes.add(detailHeader.querySelector('.detail-copy'), 'a', album);
     }
     setMessage(plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration));
     tracks.forEach(function (track, index) {
@@ -1352,8 +1362,8 @@
     else if (!tracks.length) backButton.focus({ preventScroll: true });
   }
 
-  function openAlbum(album, pushHistory) {
-    if (currentRoute.type === 'album' && currentRoute.album.id !== undefined &&
+  function openAlbum(album, pushHistory, verified) {
+    if (!verified && currentRoute.type === 'album' && currentRoute.album.id !== undefined &&
         String(currentRoute.album.id) === String(album.id)) return;
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
@@ -1362,7 +1372,7 @@
     activePlaylist = null;
     var generation = ++navigationGeneration;
     setMessage('Cargando canciones…');
-    api.getAlbum(album.id).then(function (details) {
+    (verified ? Promise.resolve(verified) : api.getAlbum(album.id)).then(function (details) {
       if (generation !== navigationGeneration) return;
       showTracks(details);
       SonarisScrollMemory.enter('album:' + album.id);
@@ -1371,7 +1381,7 @@
     });
   }
 
-  function openPlaylist(id, pushHistory) {
+  function openPlaylist(id, pushHistory, verified) {
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
     var openedFromList = currentRoute.type === 'section' && currentRoute.section === 'playlists';
@@ -1380,7 +1390,7 @@
     var generation = ++navigationGeneration;
     returnPlaylistId = openedFromList ? id : null;
     setMessage('Cargando canciones…');
-    return api.getPlaylist(id).then(function (playlist) {
+    return (verified ? Promise.resolve(verified) : api.getPlaylist(id)).then(function (playlist) {
       if (generation !== navigationGeneration) return;
       showTracks(playlist, playlist);
       SonarisScrollMemory.enter('playlist:' + id);
@@ -1402,6 +1412,7 @@
     var albums = artist.album || [];
     var description = plural(albums.length, 'lanzamiento', 'lanzamientos');
     renderDetail('ARTISTA', artist.coverArt, description, []);
+    if (codes) codes.add(detailHeader.querySelector('.detail-copy'), 'r', artist);
     if (!albums.length) {
       setMessage('No se encontraron lanzamientos para este artista.');
       return;
@@ -1441,14 +1452,14 @@
     detailHeader.querySelector('.detail-description').textContent = description;
   }
 
-  function openArtist(artist, pushHistory) {
+  function openArtist(artist, pushHistory, verified) {
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
     if (pushHistory !== false) routeHistory.push(currentRoute);
     currentRoute = { type: 'artist', artist: artist };
     var generation = ++navigationGeneration;
     setMessage('Cargando discografía…');
-    api.getArtist(artist.id).then(function (details) {
+    (verified ? Promise.resolve(verified) : api.getArtist(artist.id)).then(function (details) {
       if (generation !== navigationGeneration) return;
       showArtist(details);
       SonarisScrollMemory.enter('artist:' + artist.id);
@@ -3819,6 +3830,7 @@
       connectError.textContent = 'Introduce tu contraseña.';
       return;
     }
+    if (codes) codes.close();
     api = new SubsonicApi({ serverUrl: serverUrl, username: username, password: password, session: session });
     currentUserIsAdmin = false;
     connecting = true;
@@ -3953,6 +3965,7 @@
         });
         ritmo = null;
       }
+      if (codes) codes.close();
       api = null;
       currentUserIsAdmin = false;
       socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
@@ -4038,6 +4051,7 @@
       });
       ritmo = null;
     }
+    if (codes) codes.close();
     api = null;
     currentUserIsAdmin = false;
     socialSnapshot = { ready: false, hasProfile: false, users: [], error: '' };
@@ -4204,6 +4218,7 @@
     SonarisListen.setIdentity(null, null);
     listenView.reset();
     playlistsView.reset();
+    if (codes) codes.close();
     api = null;
     // Cerrar sesión borra el token guardado; quedan el servidor y el usuario.
     SonarisLoginStorage.clear();
