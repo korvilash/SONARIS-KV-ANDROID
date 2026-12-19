@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.repository == 'korvilash/SONARIS-KV-ANDROID'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
       version: ${{ steps.apk.outputs.version }}
@@ -33,7 +33,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: node --test
-      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
       - run: ./gradlew --no-daemon lintDebug assembleRelease
       - name: Comprobar la APK generada
         id: apk
@@ -59,14 +60,15 @@ jobs:
     needs: build
     if: inputs.publish
     environment: android-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: unsigned
-      - run: sdkmanager 'build-tools;37.0.0'
+      - run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;37.0.0'
       - name: Firmar y comprobar el certificado de Sonaris KV 1.8.3
         shell: bash
         env:
@@ -99,7 +101,7 @@ jobs:
 
   publish:
     needs: [build, sign]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
