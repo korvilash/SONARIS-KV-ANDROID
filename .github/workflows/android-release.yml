@@ -125,9 +125,9 @@ jobs:
               .target_commitish == $sha and (.assets | length) == 0 and (.body | length) > 0)]
             | if length == 1 then .[0].id else error("Falta un borrador vacío para el commit y versión actuales") end')
           test "$(gh api "$repo/git/matching-refs/tags/$tag" | jq --arg ref "refs/tags/$tag" '[.[] | select(.ref==$ref)] | length')" = 0
-          upload=$(gh api "$repo/releases/$id" --jq '.upload_url | split("{")[0]')
-          gh api -X POST "$upload?name=$apk" -H 'Content-Type: application/vnd.android.package-archive' --input "$apk" > asset.json
-          test "$(jq -r .digest asset.json)" = "sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
+          gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY"
+          digest="sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
+          test "$(gh api "$repo/releases/$id" --jq '.assets[0].digest')" = "$digest"
           gh api "$repo/releases/$id" | jq -e --arg sha "$GITHUB_SHA" --arg tag "$tag" --arg name "$apk" '
             .draft and .target_commitish==$sha and .tag_name==$tag and (.assets | length)==1 and .assets[0].name==$name'
-          gh api -X PATCH "$repo/releases/$id" -F draft=false --jq .html_url
+          gh api -X PATCH "$repo/releases/$id" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -F draft=false --jq .html_url
