@@ -1028,6 +1028,8 @@
     playNext.addEventListener('click', function () {
       if (isRitmoGuest()) return;
       // Con el reproductor parado no hay barra ni cola a la vista: se reproduce ya.
+      if (window.SonarisConnect && window.SonarisConnect.enqueue &&
+          window.SonarisConnect.enqueue(track, 'prepend')) return;
       if (!SonarisKVPlayer.getCurrentTrack()) {
         SonarisKVPlayer.playQueue([track], api, 0);
         return;
@@ -1048,6 +1050,8 @@
         queueTracksOrSuggest([track], 0, true, enqueue);
         return;
       }
+      if (window.SonarisConnect && window.SonarisConnect.enqueue &&
+          window.SonarisConnect.enqueue(track, 'append')) return;
       if (!SonarisKVPlayer.getCurrentTrack()) {
         SonarisKVPlayer.playQueue([track], api, 0);
         return;
