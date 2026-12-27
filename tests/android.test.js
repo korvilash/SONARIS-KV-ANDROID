@@ -15,7 +15,7 @@ function setup() {
   };
   const bridge = {
     load: record('load'), setNext: record('setNext'), play: record('play'), pause: record('pause'),
-    seek: record('seek'), speed: record('speed'), unload: record('unload'), copy: record('copy'),
+    seek: record('seek'), speed: record('speed'), connectVolume: record('connectVolume'), unload: record('unload'), copy: record('copy'),
     preload: record('preload'), holdPreload: record('holdPreload'),
     insets: () => '{"top":40,"bottom":24,"left":0,"right":0}',
     network: () => 'unmetered', version: () => '1.0.0',
@@ -275,4 +275,16 @@ test('every download method the page calls exists in the native bridge', () => {
   const used = [...new Set([...page.matchAll(/bridge\.(\w+)\(/g)].map((match) => match[1]))];
   assert.ok(used.includes('download') && used.includes('deleteDownloads'));
   for (const name of used) assert.match(bridge, new RegExp('@JavascriptInterface\\s+fun ' + name + '\\('), name);
+});
+
+test('Connect ajusta ExoPlayer y recupera el volumen al activar el sonido', () => {
+  const f = setup();
+  f.player.connectLevel(37);
+  f.player.connectMute(true);
+  assert.equal(f.player.connectVolume(), 0);
+  f.player.connectMute(false);
+  assert.equal(f.player.connectVolume(), 37);
+  assert.deepEqual(f.calls.filter(call => call[0] === 'connectVolume').map(c => c[1]), [0.37, 0, 0.37]);
+  const bridge = fs.readFileSync(require.resolve('../app/src/main/java/com/sonaris/kv/Bridge.kt'), 'utf8');
+  assert.match(bridge, /@JavascriptInterface\s+fun connectVolume\(/);
 });

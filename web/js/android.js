@@ -146,13 +146,19 @@
       }
     }
 
+    var level = 1;
     var audio = {
       isNative: true,
       preload: 'none',
       mediaKey: '',
       offset: 0,
       trackSeconds: 0,
-      volume: 1,
+      get volume() { return level; },
+      set volume(value) {
+        if (!isFinite(value) || typeof bridge.connectVolume !== 'function') return;
+        level = Math.max(0, Math.min(1, value));
+        bridge.connectVolume(level);
+      },
       receive: receive,
       addEventListener: function (name, listener) {
         (listeners[name] || (listeners[name] = [])).push(listener);
@@ -303,6 +309,9 @@
       // La tele pide el audio por su cuenta: solo se descarga para el móvil.
       preload: function (json) { if (current === local) local.preload(json); },
       holdPreload: function (milliseconds) { if (current === local) local.holdPreload(milliseconds); },
+      connectVolume: function (level) {
+        if (current === local && typeof local.connectVolume === 'function') local.connectVolume(level);
+      },
       play: function () { current.play(); },
       pause: function () { current.pause(); },
       seek: function (positionMs, ack) { current.seek(positionMs, ack); },
@@ -334,6 +343,7 @@
 
     api.audio = audio;
     api.setOutput = router.use;
+    api.tvActive = router.remote;
     api.tvEvent = function (event) { if (router.remote()) audio.receive(event); };
     api.bridge = bridge;
     api.network = function () { return bridge.network(); };

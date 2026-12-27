@@ -105,6 +105,11 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     fun pause() = onMain { app.playback.pause() }
 
     @JavascriptInterface
+    fun connectVolume(level: Double) = onMain {
+        if (level.isFinite()) app.playback.player.volume = level.coerceIn(0.0, 1.0).toFloat()
+    }
+
+    @JavascriptInterface
     fun seek(positionMs: Double, ack: Int) = onMain { app.playback.seek(positionMs.toLong(), ack) }
 
     /** Velocidad de reproducción (sin cambiar el tono): Ritmo la usa para alcanzar al anfitrión. */
