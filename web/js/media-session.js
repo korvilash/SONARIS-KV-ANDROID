@@ -17,12 +17,37 @@
     };
   }
 
+  var remoteCommand = null;
+
+  // Reutilizar la sesión nativa de salida remota sin cambiar el audio de ExoPlayer.
+  function mirror(device, destination, artwork, send) {
+    var android = root.SonarisAndroid;
+    if (!android || !android.bridge || !android.bridge.remote) return;
+    if (android.tvActive && android.tvActive()) {
+      remoteCommand = null;
+      return;
+    }
+    if (!device) {
+      if (remoteCommand) android.bridge.remote(JSON.stringify({ active: false }));
+      remoteCommand = null;
+      return;
+    }
+    remoteCommand = send;
+    android.bridge.remote(JSON.stringify({
+      active: true, title: device.title, artist: device.artist, album: 'Sonaris Connect · ' + destination,
+      artwork: artwork, playing: device.playing, positionMs: Math.round(device.position * 1000),
+      durationMs: Math.round(device.duration * 1000)
+    }));
+  }
+
   function command(name, value) {
+    if (remoteCommand && !root.SonarisAndroid.tvActive()) return remoteCommand(name, value);
     if (!handlers || !handlers[name]) return;
     handlers[name](value);
   }
 
   root.SonarisMediaSession = {
+    mirror: mirror,
     describe: describe,
     command: command,
     info: function () { return current; },
