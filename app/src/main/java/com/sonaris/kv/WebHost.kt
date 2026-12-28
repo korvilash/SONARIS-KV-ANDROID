@@ -9,6 +9,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
+import android.provider.MediaStore
+import android.webkit.ValueCallback
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
@@ -85,7 +88,36 @@ class WebHost(private val app: SonarisApp) {
         }
     }
 
+    private var coverResult: ValueCallback<Array<Uri>>? = null
+
+    fun finishCover(owner: MainActivity, uri: Uri?) {
+        if (activity !== owner) return
+        val callback = coverResult ?: return
+        coverResult = null
+        val image = uri?.takeIf {
+            it.scheme == "content" && view?.url == "$ORIGIN/index.html" &&
+                runCatching { owner.contentResolver.getType(it)?.startsWith("image/") }.getOrNull() == true
+        }
+        callback.onReceiveValue(image?.let { arrayOf(it) })
+    }
+
     private inner class CameraClient(private val web: WebView) : WebChromeClient() {
+        @Suppress("DEPRECATION")
+        override fun onShowFileChooser(
+            webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams
+        ): Boolean {
+            val owner = activity ?: return false
+            if (webView !== view || webView.url != "$ORIGIN/index.html" || coverResult != null ||
+                params.mode != FileChooserParams.MODE_OPEN || "image/*" !in params.acceptTypes) return false
+            coverResult = callback
+            try {
+                owner.startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"), MainActivity.COVER_REQUEST)
+            } catch (_: android.content.ActivityNotFoundException) {
+                finishCover(owner, null)
+            }
+            return true
+        }
+
         override fun onPermissionRequest(request: PermissionRequest) {
             val owner = activity
             if (owner == null || web !== view || pendingCamera != null ||
@@ -138,6 +170,7 @@ class WebHost(private val app: SonarisApp) {
     }
 
     fun detach(owner: MainActivity) {
+        finishCover(owner, null)
         if (activity !== owner) return
         cancelCamera(owner)
         (view?.parent as? ViewGroup)?.removeView(view)

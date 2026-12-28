@@ -60,6 +60,15 @@ class MainActivity : Activity() {
         if (requestCode == CAMERA_REQUEST) web.cameraResult(this)
     }
 
+    @Deprecated("Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode == COVER_REQUEST) {
+            web.finishCover(this, if (resultCode == RESULT_OK) data?.data else null)
+        } else {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     override fun onStop() {
         web.cancelCamera(this)
         super.onStop()
@@ -67,6 +76,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val CAMERA_REQUEST = 2
+        const val COVER_REQUEST = 3
     }
 
     override fun onDestroy() {
