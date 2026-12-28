@@ -233,7 +233,6 @@
     document.body.classList.add('is-connected');
   }
   function disconnected() {
-    if (root.SonarisTvLink) root.SonarisTvLink.disconnect();
     bottomNav.hidden = true;
     document.body.classList.remove('is-connected');
     closeSheets();
@@ -285,10 +284,6 @@
     if (!target.closest) return;
     if (target.classList.contains('sheet') || target.closest('[data-sheet-close]')) closeSheets();
     if (target.closest('[data-timer-open]')) openTimer();
-    if (target.closest('[data-tv-open]')) {
-      openSheet('tv-sheet');
-      root.SonarisTvLink.opened();
-    }
     if (target.closest('#more-sheet .tab')) closeSheets();
     var row = target.closest('.track-row');
     if (row && !target.closest('button, a, input')) {

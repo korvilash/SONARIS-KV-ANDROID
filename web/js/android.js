@@ -70,7 +70,7 @@
       item.startMs = Math.round(s.startAt * 1000);
       s.pending = false;
       next = null;
-      // Quien reproduzca (ExoPlayer o la tele) parte del último salto pedido.
+      // ExoPlayer parte del último salto pedido.
       item.seekAck = seekSent;
       bridge.load(JSON.stringify(item));
     }
@@ -293,42 +293,13 @@
     return audio;
   }
 
-  // Reparte las órdenes a la salida activa. Al cambiar, la anterior se vacía.
-  function createRouter(local) {
-    var current = local;
-    return {
-      use: function (output) {
-        var wanted = output || local;
-        if (wanted === current) return;
-        current.unload();
-        current = wanted;
-      },
-      remote: function () { return current !== local; },
-      load: function (json) { current.load(json); },
-      setNext: function (json) { current.setNext(json); },
-      // La tele pide el audio por su cuenta: solo se descarga para el móvil.
-      preload: function (json) { if (current === local) local.preload(json); },
-      holdPreload: function (milliseconds) { if (current === local) local.holdPreload(milliseconds); },
-      connectVolume: function (level) {
-        if (current === local && typeof local.connectVolume === 'function') local.connectVolume(level);
-      },
-      play: function () { current.play(); },
-      pause: function () { current.pause(); },
-      seek: function (positionMs, ack) { current.seek(positionMs, ack); },
-      speed: function (rate) { if (typeof current.speed === 'function') current.speed(rate); },
-      unload: function () { current.unload(); }
-    };
-  }
-
-  var api = { createAudio: createAudio, createRouter: createRouter };
+  var api = { createAudio: createAudio };
 
   if (root.SonarisBridge) {
     var bridge = root.SonarisBridge;
     var networkListeners = [];
     var downloadListeners = [];
-    // La salida puede ser ExoPlayer (el puente) o una tele (tv-link.js).
-    var router = createRouter(bridge);
-    var audio = createAudio(router, function () {
+    var audio = createAudio(bridge, function () {
       return root.SonarisMediaSession ? root.SonarisMediaSession.info() : null;
     });
 
@@ -342,9 +313,6 @@
     applyInsets(JSON.parse(bridge.insets()));
 
     api.audio = audio;
-    api.setOutput = router.use;
-    api.tvActive = router.remote;
-    api.tvEvent = function (event) { if (router.remote()) audio.receive(event); };
     api.bridge = bridge;
     api.network = function () { return bridge.network(); };
     api.onNetwork = function (listener) { networkListeners.push(listener); };
@@ -353,18 +321,8 @@
     // Imágenes PNG en base64: el menú de compartir de Android o la galería.
     api.shareImage = function (data, name) { bridge.shareImage(data, name); };
     api.saveImage = function (data, name) { return Boolean(bridge.saveImage(data, name)); };
-    var tvSearch = null;
-    api.findTvs = function (address) {
-      return new Promise(function (resolve) {
-        tvSearch = resolve;
-        bridge.findTvs(address || '');
-      });
-    };
     api.receive = function (event) {
-      if (event.type === 'tvs') {
-        if (tvSearch) tvSearch(event);
-        tvSearch = null;
-      } else if (event.type === 'download') {
+      if (event.type === 'download') {
         downloadListeners.forEach(function (listener) { listener(event); });
       } else if (event.type === 'command') {
         if (root.SonarisMediaSession) root.SonarisMediaSession.command(event.name, event.value);
@@ -377,7 +335,7 @@
         if (!event.open && active && active.blur && active.matches('input, textarea')) active.blur();
       } else if (event.type === 'back') {
         if (root.SonarisShell) root.SonarisShell.back();
-      } else if (!router.remote()) {
+      } else {
         audio.receive(event);
       }
     };

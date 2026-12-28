@@ -16,7 +16,7 @@
     var requested, received, changed;
 
     function locked() {
-      return player.isPlaybackLocked() || inRoom() || Boolean(root.SonarisAndroid && root.SonarisAndroid.tvActive && root.SonarisAndroid.tvActive());
+      return player.isPlaybackLocked() || inRoom();
     }
 
     function reset() {

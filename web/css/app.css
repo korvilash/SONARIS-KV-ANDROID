@@ -466,10 +466,6 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
   .full-stage { flex: 0 0 55dvh; }
 }
 
-/* Envío a la tele */
-#tv-list { display: grid; gap: .5rem; }
-.tv-badge { color: var(--accent); font-size: .72rem; font-weight: 700; }
-:root.on-tv .tv-button { color: var(--accent); }
 
 /* Pantalla de carga mientras se entra sola con la sesión recordada. */
 .boot-splash { display: none; }

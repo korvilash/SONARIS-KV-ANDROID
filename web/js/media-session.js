@@ -23,10 +23,6 @@
   function mirror(device, destination, artwork, send) {
     var android = root.SonarisAndroid;
     if (!android || !android.bridge || !android.bridge.remote) return;
-    if (android.tvActive && android.tvActive()) {
-      remoteCommand = null;
-      return;
-    }
     if (!device) {
       if (remoteCommand) android.bridge.remote(JSON.stringify({ active: false }));
       remoteCommand = null;
@@ -41,7 +37,7 @@
   }
 
   function command(name, value) {
-    if (remoteCommand && !root.SonarisAndroid.tvActive()) return remoteCommand(name, value);
+    if (remoteCommand) return remoteCommand(name, value);
     if (!handlers || !handlers[name]) return;
     handlers[name](value);
   }

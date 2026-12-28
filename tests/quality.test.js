@@ -98,14 +98,6 @@ test('the next transcode is warmed with a HEAD request only once', () => {
   assert.deepEqual(requests.map((request) => request.method), ['HEAD']);
 });
 
-test('al enviar a la tele el FLAC va en MP3 y el MP3 original', () => {
-  const quality = require('../web/js/quality.js');
-  quality.setOutput('tele');
-  assert.strictEqual(quality.sources({ suffix: 'flac' })[0].params.format, 'mp3');
-  assert.strictEqual(quality.sources({ suffix: 'mp3' })[0].params.format, 'raw');
-  quality.setOutput('');
-  assert.strictEqual(quality.sources({ suffix: 'flac' }, null, 'max')[0].params.format, 'raw');
-});
 
 test('lyrics from the internet can be limited to Wi-Fi', async () => {
   const { quality, change, values } = load('metered');

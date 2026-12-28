@@ -22,9 +22,6 @@
   var network = currentNetwork();
   var stalls = [];
   var degraded = false;
-  // 'tele' mientras se envía la música a una tele Samsung.
-  var output = '';
-  var TV_NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac'];
   var warmed = Object.create(null);
 
   function currentNetwork() {
@@ -99,20 +96,13 @@
   // Fuentes a probar, en orden: si el reproductor rechaza una, se pasa a la siguiente.
   function sources(track, canPlayType, quality, remoteOnly) {
     // Lo descargado suena desde el móvil; el servidor queda de reserva.
-    var local = !remoteOnly && output !== 'tele' && root.SonarisDownloads && root.SonarisDownloads.local &&
+    var local = !remoteOnly && root.SonarisDownloads && root.SonarisDownloads.local &&
       root.SonarisDownloads.local(track);
     if (local) return [local].concat(sources(track, canPlayType, quality, true));
     quality = quality || effective();
     var suffix = String((track && track.suffix) || '').toLowerCase();
     var bitrate = settings.bitrate;
     var list = [];
-    // Una descarga se hace para el móvil aunque la música esté sonando en la tele.
-    if (output === 'tele' && !remoteOnly) {
-      // Tizen no reproduce bien el FLAC directo (igual que su app): va en MP3.
-      if (TV_NATIVE.indexOf(suffix) >= 0) list.push(raw(describeOriginal(track)));
-      list.push(transcode('mp3', 320), transcode('aac', 256));
-      return list;
-    }
     var native = playable(suffix);
     if (quality === 'max') {
       if (native) list.push(raw(describeOriginal(track || {})));
@@ -202,8 +192,6 @@
     lyricsOnline: lyricsOnline,
     effective: effective,
     sources: sources,
-    setOutput: function (value) { output = value || ''; },
-    getOutput: function () { return output; },
     update: update,
     refresh: refresh,
     reportStall: reportStall,

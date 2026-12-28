@@ -119,13 +119,7 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     @JavascriptInterface
     fun unload() = onMain { app.playback.unload() }
 
-    /** Busca teles en la Wi-Fi; la respuesta llega como aviso "tvs". */
-    @JavascriptInterface
-    fun findTvs(address: String) = onMain {
-        TvFinder.search(app, address.trim()) { result -> main.post { web.emit(result) } }
-    }
-
-    /** Lo que suena en la tele, para la notificación; con active=false vuelve ExoPlayer. */
+    /** Lo que suena en Connect, para la notificación; con active=false vuelve ExoPlayer. */
     @JavascriptInterface
     fun remote(json: String) = onMain { app.playback.remote(JSONObject(json)) }
 

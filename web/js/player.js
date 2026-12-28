@@ -702,20 +702,6 @@
     return true;
   }
 
-  // La música pasa a otra salida (la tele o el móvil): se vuelve a pedir allí lo
-  // que sonaba, desde el mismo punto.
-  function changeOutput(swap, forcePaused) {
-    var playing = !forcePaused && loaded && (!audio.paused || wantsPlaying);
-    var position = positionSeconds;
-    swap();
-    prepared = false;
-    if (!currentTrack || !currentApi) return;
-    sourceList = Quality.sources(currentTrack, canPlayType);
-    sourceIndex = 0;
-    if (loaded) loadAudio(position, playing);
-    else showSourceLabel();
-  }
-
   // true si lo que suena no es lo que pide el ajuste actual.
   function qualityPending() {
     if (!loaded || !currentTrack) return false;
@@ -1987,7 +1973,6 @@
     },
     connectStart: connectStart,
     connectEvent: function () { return currentTrack ? listenEventId : null; },
-    changeOutput: changeOutput,
     connectVolume: function () { return Math.round(audio.volume * 100); },
     connectLevel: function (value) {
       if (audio.volume > 0) lastConnectLevel = audio.volume;

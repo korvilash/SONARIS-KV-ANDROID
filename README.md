@@ -45,24 +45,13 @@ Solo se ha probado en emulador.
 
 ## Escuchar en la tele
 
-Con una tele Samsung y [Sonaris-KV para Tizen](https://github.com/korvilash/SONARIS-KV-TIZEN) 0.1.65 o
-posterior, en la misma Wi-Fi:
-
-1. En la tele, abre Sonaris-KV y pulsa **Conectar móvil** (no hace falta iniciar sesión).
-2. En el móvil, **Más → Tele** (o el icono de la tele del reproductor) y elige la tuya.
-
-La música suena en la tele y el móvil sigue mandando: cola, letra, temporizador y notificación. Las escuchas
-se apuntan solo en el móvil. Al desconectar, la música queda en pausa en el móvil, en el mismo punto.
-
-La tele tiene que poder abrir la misma dirección de Navidrome que el móvil. El volumen se cambia con el
-mando de la tele.
+Inicia sesión con la misma cuenta en Tizen y en Android. En Sonaris Connect elige Tizen. La TV reproduce su propia cola aunque bloquees el móvil.
 
 ## Precarga de la cola
 
 Mientras suena una canción se descargan a la caché de la app las **3 siguientes** de la cola. Si la Wi-Fi o los
 datos fallan un rato, siguen sonando. Gasta datos aunque luego las saltes; se desactiva en Ajustes → «Precargar
-las 3 siguientes». No ayuda con la canción que ya está sonando a medias ni con una que acabas de elegir, y al
-enviar la música a una tele no se usa. Aún no se ha probado en un móvil real.
+las 3 siguientes». No ayuda con la canción que ya está sonando a medias.
 
 ## Sonaris Listen
 

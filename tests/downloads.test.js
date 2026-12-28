@@ -19,7 +19,6 @@ function setup(options = {}) {
   const files = options.files || {};
   const sent = { download: [], cancel: [], delete: [], scrobbles: [] };
   const settings = { downloadMode: 'max', downloadWifi: true };
-  let output = '';
   const bridge = {
     download: (json) => sent.download.push(JSON.parse(json)),
     cancelDownloads: (json) => sent.cancel.push(JSON.parse(json)),
@@ -33,7 +32,6 @@ function setup(options = {}) {
   };
   const quality = {
     getState: () => ({ ...settings }),
-    getOutput: () => output,
     sources: (song, canPlayType, mode) => [mode === 'aac'
       ? { params: { format: 'aac', maxBitRate: 256 }, label: 'AAC 256' }
       : { params: { format: 'raw' }, label: 'FLAC' }]
@@ -62,7 +60,7 @@ function setup(options = {}) {
   const requested = () => sent.download.flatMap((request) => request.items);
   const audio = () => requested().filter((item) => item.name.includes('-a-'));
   return { service, api, sent, files, settings, store, finish, requested, audio,
-    setOnline: (value) => { online = value; }, setOutput: (value) => { output = value; } };
+    setOnline: (value) => { online = value; } };
 }
 
 const album = { type: 'album', id: 'al', name: 'Álbum', coverArt: 'al' };
@@ -91,7 +89,7 @@ test('the chosen download quality and the Wi-Fi setting reach Android', () => {
 });
 
 test('a downloaded song plays from the phone and its cover is read locally', () => {
-  const { service, api, finish, setOutput } = setup();
+  const { service, api, finish } = setup();
   assert.equal(service.local(track('1')), null);
   service.add(album, [track('1')]);
   assert.equal(service.local(track('1')), null);
@@ -102,9 +100,6 @@ test('a downloaded song plays from the phone and its cover is read locally', () 
   assert.match(api.coverUrl('al', 160), /^http:\/\/127\.0\.0\.1:38765\/offline\/u\w+-i-al$/);
   assert.match(api.coverUrl('al', 160, true), /^https:/);
   assert.match(api.coverUrl('otra', 160), /^https:/);
-  // La tele no puede leer los archivos del móvil.
-  setOutput('tele');
-  assert.match(api.coverUrl('al', 160), /^https:/);
 });
 
 test('a song shared by an album and a playlist is deleted with the last one', () => {

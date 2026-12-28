@@ -92,9 +92,7 @@
       var remote = target.coverUrl;
       target.remoteCoverUrl = function (id, size, force) { return remote.call(target, id, size, force); };
       target.coverUrl = function (id, size, force) {
-        // La tele no puede leer los archivos del móvil.
-        var tele = quality.getOutput && quality.getOutput() === 'tele';
-        var local = !force && !tele && api === target && coverFor(id);
+        var local = !force && api === target && coverFor(id);
         return local || remote.call(target, id, size, force);
       };
     }

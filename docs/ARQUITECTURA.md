@@ -42,18 +42,7 @@ web/ (HTML, CSS, JavaScript)          app/ (Kotlin)
 
 ## Enviar a la tele
 
-`js/android.js` reparte las órdenes de audio a ExoPlayer o a la tele; `player.js` no distingue una de otra,
-así que la cola, las escuchas y los reintentos son siempre los del móvil.
-
-- `TvFinder.kt` pregunta a las direcciones de la Wi-Fi por el servicio Smart View (puerto 8001).
-- `js/tv-link.js` habla con la app de la tele por un canal Smart View (`com.sonaris.kv.tele`). La tele
-  responde con los mismos avisos que ExoPlayer y encadena sola la canción siguiente.
-- `TvPlayer.kt` representa en la notificación lo que suena en la tele; un bloqueo de CPU mantiene la
-  conexión con la pantalla apagada mientras suena.
-- La tele recibe direcciones de audio con las credenciales del móvil, en la red local y sin cifrar, y las
-  olvida al desconectar. Solo escucha mientras está abierta «Conectar móvil».
-
-Para probar sin tele: `node tools/smartview-simulado.js`.
+Sonaris Connect permite controlar Tizen con la misma cuenta de Listen. La TV obtiene las letras y el audio con su sesión. Android usa TvPlayer para los controles remotos de la notificación.
 
 ## Origen de la página
 
