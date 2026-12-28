@@ -288,6 +288,14 @@
       <input id="playlist-name" type="text" maxlength="120" required>
       <label for="playlist-description">Descripción</label>
       <textarea id="playlist-description" rows="3" maxlength="500"></textarea>
+      <div id="playlist-visibility" role="group" aria-label="Visibilidad de la playlist" hidden>
+        <strong>Visibilidad</strong>
+        <div class="visibility-options">
+          <button type="button" id="playlist-private" aria-pressed="false">Privada</button>
+          <button type="button" id="playlist-public" aria-pressed="false">Pública</button>
+        </div>
+        <small id="playlist-visibility-hint" aria-live="polite"></small>
+      </div>
       <button id="playlist-editor-save" class="primary-button" type="button">Guardar</button>
       <p id="playlist-editor-message" role="status"></p>
     </div>
