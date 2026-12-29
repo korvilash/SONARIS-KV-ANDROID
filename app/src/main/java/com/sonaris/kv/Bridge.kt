@@ -39,6 +39,9 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
     }
 
     @JavascriptInterface
+    fun soundSettings(json: String) = onMain { app.playback.soundSettings(JSONObject(json)) }
+
+    @JavascriptInterface
     fun setNext(json: String) = onMain {
         app.playback.setNext(if (json.isEmpty()) null else Track.from(JSONObject(json)))
     }
@@ -106,7 +109,7 @@ class Bridge(private val app: SonarisApp, private val web: WebHost, private val 
 
     @JavascriptInterface
     fun connectVolume(level: Double) = onMain {
-        if (level.isFinite()) app.playback.player.volume = level.coerceIn(0.0, 1.0).toFloat()
+        if (level.isFinite()) app.playback.outputVolume(level.coerceIn(0.0, 1.0).toFloat())
     }
 
     @JavascriptInterface

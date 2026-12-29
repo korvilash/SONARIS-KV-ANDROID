@@ -86,6 +86,7 @@
         s.ended = true;
         s.paused = true;
         wasPlaying = false;
+        following.overlap = (event.overlap || 0) / 1000;
         adoptable = following;
         dispatch('ended');
         if (adoptable === following) {
@@ -173,7 +174,9 @@
         // Una canción nueva suena siempre a velocidad normal.
         if (s.rate !== 1) audio.playbackRate = 1;
         s.url = String(url);
+        audio.overlap = claimed ? claimed.overlap : 0;
         if (claimed) {
+          s.time = audio.overlap || 0;
           s.seq = claimed.seq;
           s.pending = false;
           s.adopted = true;

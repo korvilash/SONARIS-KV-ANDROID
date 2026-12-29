@@ -131,6 +131,10 @@
     renderLyrics();
     renderDownloads();
 
+    if (root.SonarisSound) {
+      var sound = card('Audio');
+      root.SonarisSound.render(sound.appendChild(node('div')), false);
+    }
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });
 

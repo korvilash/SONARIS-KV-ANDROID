@@ -136,8 +136,128 @@ class Playback(private val app: SonarisApp) {
         startService()
     }
 
+    // Mantiene la sesión de medios y la cola en el reproductor principal.
+    private var outputLevel = 1f
+    fun outputVolume(level: Float) {
+        outputLevel = level
+        if (preview == null || preview?.playWhenReady != true) {
+            player.volume = trim()
+        } else {
+            main.removeCallbacks(blend)
+            main.post(blend)
+        }
+    }
+
+    private var fadeMs = 0L
+    private var skipAlbum = false
+    private var bands: List<Int>? = null
+    private var equalizer: android.media.audiofx.Equalizer? = null
+    private var previewEq: android.media.audiofx.Equalizer? = null
+    private var preview: ExoPlayer? = null
+    private var previewId: String? = null
+    private var failedPreview: String? = null
+
+    fun soundSettings(json: JSONObject) {
+        val values = json.getJSONArray("bands")
+        bands = if (json.optBoolean("enabled")) List(10) { values.getInt(it).coerceIn(-12, 12) } else null
+        skipAlbum = json.optBoolean("album")
+        fadeMs = json.optLong("seconds").coerceIn(0L, 12L) * 1000
+        cancelFade()
+        applyEqualizer(player.audioSessionId)
+    }
+
+    private fun effect(session: Int): android.media.audiofx.Equalizer? {
+        val values = bands ?: return null
+        if (session <= 0) return null
+        val eq = runCatching { android.media.audiofx.Equalizer(0, session) }.getOrNull() ?: return null
+        return runCatching {
+            val range = eq.bandLevelRange
+            for (index in 0 until eq.numberOfBands.toInt()) {
+                val band = index.toShort()
+                val hz = eq.getCenterFreq(band) / 1000.0
+                val nearest = Math.round(kotlin.math.log2(hz.coerceAtLeast(32.0) / 32.0)).toInt().coerceIn(0, 9)
+                eq.setBandLevel(band, (values[nearest] * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+            }
+            eq.enabled = true
+            eq
+        }.getOrElse { eq.release(); null }
+    }
+
+    private fun applyEqualizer(session: Int) {
+        equalizer?.release()
+        equalizer = effect(session)
+        player.volume = trim()
+    }
+
+    private fun trim(): Float {
+        val peak = if (equalizer == null) 0 else bands?.maxOrNull()?.coerceAtLeast(0) ?: 0
+        return outputLevel * Math.pow(10.0, -peak / 20.0).toFloat()
+    }
+
+    private fun cancelFade() {
+        main.removeCallbacks(blend)
+        val old = preview
+        preview = null
+        previewId = null
+        previewEq?.release()
+        previewEq = null
+        old?.release()
+        player.volume = trim()
+    }
+
+    private fun prepareFade() {
+        if (fadeMs == 0L || preview != null || !player.isPlaying || player.duration <= 0) return
+        val index = player.currentMediaItemIndex + 1
+        if (index >= player.mediaItemCount) return
+        val item = player.getMediaItemAt(index)
+        val next = tracks[item.mediaId.toIntOrNull()] ?: return
+        val now = current() ?: return
+        if (item.mediaId == failedPreview || next.key == now.key ||
+            (skipAlbum && now.album.isNotBlank() && now.album == next.album)) return
+        val left = player.duration - player.currentPosition
+        if (left !in 350L..(fadeMs + 3000L)) return
+        failedPreview = item.mediaId
+        runCatching {
+            val other = ExoPlayer.Builder(app).build()
+            preview = other
+            previewId = item.mediaId
+            other.volume = 0f
+            other.addListener(object : Player.Listener {
+                override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                    if (preview !== other) return
+                    previewEq?.release()
+                    previewEq = effect(audioSessionId)
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    main.post { if (preview === other) cancelFade() }
+                }
+            })
+            other.setMediaItem(item)
+            other.prepare()
+            main.post(blend)
+        }.onFailure { cancelFade() }
+    }
+
+    private val blend = object : Runnable {
+        override fun run() {
+            val other = preview ?: return
+            if (!player.isPlaying || player.currentMediaItem?.mediaId == previewId) return cancelFade()
+            val left = (player.duration - player.currentPosition).coerceAtLeast(0L)
+            if (other.playbackState == Player.STATE_READY && other.isCurrentMediaItemSeekable &&
+                left <= minOf(fadeMs, player.duration / 2, other.duration / 2)) {
+                if (!other.playWhenReady && left >= 250) other.play()
+                val pos = other.currentPosition
+                val fraction = pos.toFloat() / (pos + left).coerceAtLeast(1)
+                other.volume = trim() * fraction
+                player.volume = trim() * (1f - fraction)
+            } else if (other.playWhenReady) return cancelFade()
+            main.postDelayed(this, 40L)
+        }
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
+            prepareFade()
             sendState()
             if (player.isPlaying) main.postDelayed(this, TICK_MS)
         }
@@ -147,7 +267,10 @@ class Playback(private val app: SonarisApp) {
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = sendState()
 
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = applyEqualizer(audioSessionId)
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying && preview != null) cancelFade()
                 main.removeCallbacks(ticker)
                 if (isPlaying) main.postDelayed(ticker, TICK_MS)
             }
@@ -166,9 +289,17 @@ class Playback(private val app: SonarisApp) {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
-                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
+                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    if (preview != null) cancelFade()
+                    return
+                }
+                val overlap = if (previewId == newPosition.mediaItem?.mediaId && player.isCurrentMediaItemSeekable)
+                    preview?.currentPosition ?: 0L else 0L
+                if (preview != null) cancelFade()
+                if (overlap > 0) player.seekTo(overlap)
                 val from = oldPosition.mediaItem?.mediaId?.toIntOrNull() ?: return
                 send("transition") {
+                    put("overlap", overlap)
                     put("from", from)
                     put("position", oldPosition.positionMs)
                 }
@@ -209,6 +340,8 @@ class Playback(private val app: SonarisApp) {
     }
 
     fun load(track: Track, startMs: Long, autoplay: Boolean, ack: Int) {
+        if (preview != null) cancelFade()
+        failedPreview = null
         seekAck = ack
         tracks.clear()
         tracks[track.seq] = track
@@ -219,6 +352,8 @@ class Playback(private val app: SonarisApp) {
     }
 
     fun setNext(track: Track?) {
+        if (preview != null) cancelFade()
+        failedPreview = null
         if (player.mediaItemCount == 0) return
         val after = player.currentMediaItemIndex + 1
         if (player.mediaItemCount > after) player.removeMediaItems(after, player.mediaItemCount)
@@ -266,6 +401,8 @@ class Playback(private val app: SonarisApp) {
     }
 
     fun unload() {
+        if (preview != null) cancelFade()
+        failedPreview = null
         player.setPlaybackSpeed(1f)
         player.stop()
         player.clearMediaItems()

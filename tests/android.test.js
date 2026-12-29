@@ -271,3 +271,17 @@ test('Connect ajusta ExoPlayer y recupera el volumen al activar el sonido', () =
   const bridge = fs.readFileSync(require.resolve('../app/src/main/java/com/sonaris/kv/Bridge.kt'), 'utf8');
   assert.match(bridge, /@JavascriptInterface\s+fun connectVolume\(/);
 });
+
+test('native crossfade carries the actual overlap once into the next listening clock', async () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const first = f.current();
+  f.state(first, 175);
+  const queued = f.last('setNext')[1];
+  f.send({ type: 'transition', from: first, seq: queued.seq, position: 200000, overlap: 3800 });
+  f.state(queued.seq, 3.8);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.player.connectProgress().active, 3.8);
+  assert.equal(f.player.connectProgress().listened, 3.8);
+  assert.equal(f.calls.filter(call => call[0] === 'load').length, 1);
+});

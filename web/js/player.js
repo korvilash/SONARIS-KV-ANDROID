@@ -640,7 +640,16 @@
       }
       if (!clockStarted) {
         clockStarted = true;
-        startPlaybackClock(sync ? sync.positionSeconds : startAt);
+        var overlap = audio.overlap || 0;
+        if (overlap) {
+          activeSeconds = overlap;
+          listenedSeconds = overlap;
+          connectPlaying = true;
+          connectStartedAt = Date.now() - overlap * 1000;
+          audio.overlap = 0;
+        }
+        startPlaybackClock(sync ? sync.positionSeconds : overlap || startAt);
+        if (overlap) trackHadSeek = false;
         reportNowPlaying();
       }
       setPlayButton(!sync || sync.isPlaying);
