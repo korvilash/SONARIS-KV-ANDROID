@@ -253,10 +253,22 @@
   var artworkSearches = {};
   function rankingMatch(kind, item) {
     if (!api) return Promise.resolve(null);
+    if (kind === 'albums' && item.album_id) {
+      return api.getAlbum(item.album_id).then(function (album) {
+        if (album && album.id && album.coverArt) return album;
+        return searchRanking(kind, item);
+      }, function () { return searchRanking(kind, item); });
+    }
+    return searchRanking(kind, item);
+  }
+  function searchRanking(kind, item) {
     var name = kind === 'tracks' ? item.title : item.name;
     var text = kind === 'artists' ? name : name + ' ' + item.artist;
     var key = api.serverUrl + '\n' + text;
-    artworkSearches[key] = artworkSearches[key] || api.search(text);
+    if (!artworkSearches[key]) {
+      artworkSearches[key] = api.search(text);
+      artworkSearches[key].catch(function () { delete artworkSearches[key]; });
+    }
     return artworkSearches[key].then(function (found) {
       var list = kind === 'tracks' ? found.song : kind === 'albums' ? found.album : found.artist;
       var wanted = SonarisPlaylistsView.fold(name);
@@ -297,9 +309,6 @@
       var image = document.createElement('img');
       setCover(image, match.coverArt, 300, kind === 'artists' ? match.artistImageUrl : null);
       return image;
-    }, function (error) {
-      delete artworkSearches[key];
-      throw error;
     });
   }
   // Portadas al azar para la pantalla de Wrapped bloqueado.

@@ -285,3 +285,23 @@ test('native crossfade carries the actual overlap once into the next listening c
   assert.equal(f.player.connectProgress().listened, 3.8);
   assert.equal(f.calls.filter(call => call[0] === 'load').length, 1);
 });
+
+test('crossfade ignores a repeated transition and late events from the previous player', async () => {
+  const f = setup();
+  f.player.playQueue(f.tracks, f.api, 0);
+  const first = f.current();
+  f.state(first, 175);
+  const queued = f.last('setNext')[1];
+  const transition = { type: 'transition', from: first, seq: queued.seq, position: 200000, overlap: 11950 };
+  f.send(transition);
+  f.state(queued.seq, 11.95);
+  await new Promise(resolve => setImmediate(resolve));
+  const event = f.player.connectEvent();
+  f.send(transition);
+  f.send({ type: 'ended', seq: first, position: 200000 });
+  f.state(first, 0);
+  assert.equal(f.player.connectEvent(), event);
+  assert.equal(f.player.connectProgress().active, 11.95);
+  assert.equal(f.playing(), 'two');
+  assert.equal(f.calls.filter(call => call[0] === 'load').length, 1);
+});

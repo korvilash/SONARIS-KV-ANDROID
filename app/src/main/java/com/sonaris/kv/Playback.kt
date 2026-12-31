@@ -70,7 +70,9 @@ class Playback(private val app: SonarisApp) {
     private var service: ListenableFuture<MediaController>? = null
     private val preloader = Preloader(app) { key -> useDownloaded(key) }
 
-    val player: ExoPlayer = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableAudioFloatOutput(true))
+    private var player = newPlayer(true)
+
+    private fun newPlayer(focus: Boolean): ExoPlayer = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableAudioFloatOutput(true))
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
                 DefaultDataSource.Factory(
@@ -85,7 +87,7 @@ class Playback(private val app: SonarisApp) {
         // Cede el audio en llamadas y avisos, y pausa al quitar los auriculares.
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-            true,
+            focus,
         )
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -218,7 +220,7 @@ class Playback(private val app: SonarisApp) {
         if (left !in 350L..(fadeMs + 3000L)) return
         failedPreview = item.mediaId
         runCatching {
-            val other = ExoPlayer.Builder(app).build()
+            val other = newPlayer(false)
             preview = other
             previewId = item.mediaId
             other.volume = 0f
@@ -238,19 +240,62 @@ class Playback(private val app: SonarisApp) {
         }.onFailure { cancelFade() }
     }
 
+    // El segundo reproductor ya está sonando. Conservar su decodificador y su posición
+    // evita tanto una segunda carga como un salto al adoptar la nueva canción.
+    private fun promote(from: Int, position: Long, id: String?): Boolean {
+        val next = preview ?: return false
+        if (id == null || previewId != id || !next.playWhenReady || next.currentPosition <= 0 ||
+            next.playerError != null || next.playbackState == Player.STATE_ENDED) return false
+        val old = player
+        val overlap = next.currentPosition
+        main.removeCallbacks(blend)
+        main.removeCallbacks(ticker)
+        preview = null
+        previewId = null
+        old.removeListener(events)
+        old.volume = 0f
+        old.setAudioAttributes(old.audioAttributes, false)
+        player = next
+        equalizer?.release()
+        equalizer = previewEq
+        previewEq = null
+        next.volume = trim()
+        next.setAudioAttributes(next.audioAttributes, true)
+        next.addListener(events)
+        sessionPlayer.follow(next)
+        send("transition") {
+            put("overlap", overlap)
+            put("from", from)
+            put("position", position)
+        }
+        sendState()
+        if (next.isPlaying) main.postDelayed(ticker, TICK_MS)
+        main.post { old.release() }
+        return true
+    }
+
     private val blend = object : Runnable {
         override fun run() {
             val other = preview ?: return
-            if (!player.isPlaying || player.currentMediaItem?.mediaId == previewId) return cancelFade()
+            if (!player.playWhenReady || player.currentMediaItem?.mediaId == previewId) return cancelFade()
+            if (!player.isPlaying) {
+                main.postDelayed(this, 40L)
+                return
+            }
             val left = (player.duration - player.currentPosition).coerceAtLeast(0L)
-            if (other.playbackState == Player.STATE_READY && other.isCurrentMediaItemSeekable &&
+            if (left <= 40 && player.hasNextMediaItem()) {
+                val id = player.getMediaItemAt(player.currentMediaItemIndex + 1).mediaId
+                val from = current()?.seq
+                if (from != null && promote(from, player.duration, id)) return
+            }
+            if (other.playbackState == Player.STATE_READY &&
                 left <= minOf(fadeMs, player.duration / 2, other.duration / 2)) {
                 if (!other.playWhenReady && left >= 250) other.play()
                 val pos = other.currentPosition
                 val fraction = pos.toFloat() / (pos + left).coerceAtLeast(1)
                 other.volume = trim() * fraction
                 player.volume = trim() * (1f - fraction)
-            } else if (other.playWhenReady) return cancelFade()
+            } else if (other.playWhenReady) player.volume = trim()
             main.postDelayed(this, 40L)
         }
     }
@@ -263,80 +308,80 @@ class Playback(private val app: SonarisApp) {
         }
     }
 
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) = sendState()
+    private val events: Player.Listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = sendState()
 
-            override fun onAudioSessionIdChanged(audioSessionId: Int) = applyEqualizer(audioSessionId)
+        override fun onAudioSessionIdChanged(audioSessionId: Int) = applyEqualizer(audioSessionId)
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying && preview != null) cancelFade()
-                main.removeCallbacks(ticker)
-                if (isPlaying) main.postDelayed(ticker, TICK_MS)
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying && preview != null && !player.playWhenReady) cancelFade()
+            main.removeCallbacks(ticker)
+            if (isPlaying) main.postDelayed(ticker, TICK_MS)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) {
+                send("ended") { put("position", player.currentPosition) }
+                // Terminado es pausado: así «reproducir» de la notificación o de los
+                // auriculares vuelve a pedirlo a la página.
+                player.pause()
             }
+        }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    send("ended") { put("position", player.currentPosition) }
-                    // Terminado es pausado: así «reproducir» de la notificación o de los
-                    // auriculares vuelve a pedirlo a la página.
-                    player.pause()
-                }
-            }
-
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int,
-            ) {
-                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
-                    if (preview != null) cancelFade()
-                    return
-                }
-                val overlap = if (previewId == newPosition.mediaItem?.mediaId && player.isCurrentMediaItemSeekable)
-                    preview?.currentPosition ?: 0L else 0L
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
                 if (preview != null) cancelFade()
-                if (overlap > 0) player.seekTo(overlap)
-                val from = oldPosition.mediaItem?.mediaId?.toIntOrNull() ?: return
-                send("transition") {
-                    put("overlap", overlap)
-                    put("from", from)
-                    put("position", oldPosition.positionMs)
-                }
-                main.post { if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex) }
+                return
             }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                val bySystem = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG
-                if (!playWhenReady && bySystem) send("interrupted")
+            val from = oldPosition.mediaItem?.mediaId?.toIntOrNull() ?: return
+            if (promote(from, oldPosition.positionMs, newPosition.mediaItem?.mediaId)) return
+            if (preview != null) cancelFade()
+            send("transition") {
+                put("from", from)
+                put("position", oldPosition.positionMs)
             }
+            val owner = player
+            main.post { if (owner === player && owner.currentMediaItemIndex > 0) owner.removeMediaItems(0, owner.currentMediaItemIndex) }
+        }
 
-            override fun onPlayerError(error: PlaybackException) {
-                var code = mediaErrorCode(error)
-                val uri = this@Playback.player.currentMediaItem?.localConfiguration?.uri
-                if (uri?.scheme == "file") {
-                    if (uri.path.orEmpty().startsWith(app.downloads.folder.absolutePath)) {
-                        // La descarga no se puede reproducir: la página pasa al servidor.
-                        code = 4
-                    } else {
-                        // La copia precargada no sirve: se borra y la página vuelve a pedirla al servidor.
-                        current()?.let { preloader.discard(it.key) }
-                        code = 2
-                    }
-                }
-                send("error") { put("code", code) }
-            }
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val bySystem = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG
+            if (!playWhenReady && bySystem) send("interrupted")
+        }
 
-            override fun onTracksChanged(tracks: Tracks) {
-                // Sin decodificador ExoPlayer «reproduce» en silencio: se avisa para probar otro formato.
-                if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
-                    send("error") { put("code", 3) }
-                    player.stop()
+        override fun onPlayerError(error: PlaybackException) {
+            var code = mediaErrorCode(error)
+            val uri = this@Playback.player.currentMediaItem?.localConfiguration?.uri
+            if (uri?.scheme == "file") {
+                if (uri.path.orEmpty().startsWith(app.downloads.folder.absolutePath)) {
+                    // La descarga no se puede reproducir: la página pasa al servidor.
+                    code = 4
+                } else {
+                    // La copia precargada no sirve: se borra y la página vuelve a pedirla al servidor.
+                    current()?.let { preloader.discard(it.key) }
+                    code = 2
                 }
             }
-        })
+            send("error") { put("code", code) }
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            // Sin decodificador ExoPlayer «reproduce» en silencio: se avisa para probar otro formato.
+            if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
+                send("error") { put("code", 3) }
+                player.stop()
+            }
+        }
+    }
+
+    init {
+        player.addListener(events)
     }
 
     fun load(track: Track, startMs: Long, autoplay: Boolean, ack: Int) {
@@ -476,6 +521,8 @@ class Playback(private val app: SonarisApp) {
      * Sus botones van a la página, que es quien conoce la cola.
      */
     private inner class SessionPlayer : ForwardingSimpleBasePlayer(player) {
+        fun follow(next: Player) = setPlayer(next)
+
         override fun getState(): State {
             val state = super.getState()
             // Otras apps pueden controlar la reproducción, pero no cargar contenido: pedir
